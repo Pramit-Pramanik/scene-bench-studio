@@ -1,4 +1,34 @@
-import {expect,test} from '@playwright/test';
+import {expect,test,type Page} from '@playwright/test';
+
+const planPoint=(page:Page,x:number,z:number)=>page.locator('#room-plan svg').evaluate((node,point)=>{
+  const p=new DOMPoint(...point).matrixTransform((node as SVGSVGElement).getScreenCTM()!);
+  return {x:p.x,y:p.y};
+},[x,z]);
+
+test('drag a plan object or a catalogue item, then reload the measured placement',async({page})=>{
+  await page.setViewportSize({width:1280,height:800});
+  await page.goto('/?view=room');
+  const start=await planPoint(page,240,120), finish=await planPoint(page,250,165);
+  await page.mouse.move(start.x,start.y);
+  await page.mouse.down();
+  await page.mouse.move(finish.x,finish.y,{steps:8});
+  await page.mouse.up();
+  await expect(page.getByLabel('Left offset (cm)')).toHaveValue('240');
+  await expect(page.getByLabel('Top offset (cm)')).toHaveValue('150');
+
+  const button=await page.getByRole('button',{name:'Add desk',exact:true}).boundingBox();
+  const drop=await planPoint(page,250,240);
+  await page.mouse.move(button!.x+button!.width/2,button!.y+button!.height/2);
+  await page.mouse.down();
+  await page.mouse.move(drop.x,drop.y,{steps:10});
+  await page.mouse.up();
+  await expect(page.getByRole('button',{name:'Desk 2',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByLabel('Left offset (cm)')).toHaveValue('190');
+  await expect(page.getByLabel('Top offset (cm)')).toHaveValue('210');
+  await page.reload();
+  await page.getByRole('button',{name:'Desk 2',exact:true}).click();
+  await expect(page.getByLabel('Top offset (cm)')).toHaveValue('210');
+});
 
 test('the planner flags overlap, outside furniture and preserves the layout on reload',async({page})=>{
   await page.goto('/');

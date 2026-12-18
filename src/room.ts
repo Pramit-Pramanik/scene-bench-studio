@@ -1,7 +1,7 @@
 import './style.css';
 import './room.css';
 import type { createRoomPreview } from './room-3d';
-import { footprint, initialRoom, makeItem, parseRoom, roomIssues, type Room, type RoomKind } from './room-model';
+import { footprint, initialRoom, makeItem, parseRoom, roomIssues, snapOffset, type Room, type RoomItem, type RoomKind } from './room-model';
 
 document.title = 'Room Planner | Scene Bench';
 const root = document.createElement('main');
@@ -32,7 +32,7 @@ root.innerHTML = `
         <button type="button" data-camera="front">Front</button>
         <button type="button" data-camera="focus">Focus selected</button>
       </div>
-      <p class="room-caption" id="view-caption">Click a piece to select it, or use the furniture list. Place selected snaps to 5 cm.</p>
+      <p class="room-caption" id="view-caption">Drag furniture on the plan or drag a new piece from the catalogue. Placement snaps to 5 cm.</p>
       <div class="fit-panel">
         <p id="fit-status" role="status"></p>
         <ul id="fit-details"></ul>
@@ -145,6 +145,14 @@ function draw(bad: ReadonlySet<string>) {
     group.append(svg('rect',{ x:item.x,y:item.z,width,height:depth,rx:Math.min(6,width/8,depth/8),
       fill:warning ? '#f2b9af' : item.id === selected ? '#f7dcaa' : ['#a2cfcd','#aac2df','#b7c8a6'][i%3]!,
       stroke:warning ? '#963d34' : '#354f59','stroke-width':item.id===selected ? 2.5 : 1.5,'vector-effect':'non-scaling-stroke' }));
+    const front = [
+      [item.x + width*.33, item.z + depth*.87, item.x + width*.67, item.z + depth*.87],
+      [item.x + width*.13, item.z + depth*.33, item.x + width*.13, item.z + depth*.67],
+      [item.x + width*.33, item.z + depth*.13, item.x + width*.67, item.z + depth*.13],
+      [item.x + width*.87, item.z + depth*.33, item.x + width*.87, item.z + depth*.67],
+    ][item.turns]!;
+    group.append(svg('line',{x1:front[0]!, y1:front[1]!, x2:front[2]!, y2:front[3]!,
+      stroke:'#354f59', 'stroke-width':2, 'stroke-linecap':'round', 'vector-effect':'non-scaling-stroke'}));
     const t = svg('text',{ x:item.x+width/2, y:item.z+depth/2, 'text-anchor':'middle','dominant-baseline':'central',
       'font-size':Math.min(17, Math.max(7, Math.min(width / (item.name.length * .65),depth*.40))), fill:'#1c2c3d' });
     t.textContent = item.name;
@@ -156,8 +164,7 @@ function draw(bad: ReadonlySet<string>) {
       const matrix = plan.getScreenCTM();
       if (!item || !matrix) return;
       const point = new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
-      const snap = (v:number) => Math.min(2000, Math.max(-2000, Math.round(v/5)*5));
-      item.x = snap(point.x); item.z = snap(point.y);
+      item.x = snapOffset(point.x); item.z = snapOffset(point.y);
       placing = false;
       save(); refresh();
     } else {
@@ -168,6 +175,93 @@ function draw(bad: ReadonlySet<string>) {
   drawing.classList.toggle('placing',placing);
   drawing.replaceChildren(plan);
 }
+
+type PlanDrag = {
+  pointer:number; startX:number; startY:number; plan:SVGSVGElement; inverse:DOMMatrix;
+  item:RoomItem; addition:boolean; offsetX:number; offsetZ:number;
+  visual:SVGElement; active:boolean;
+};
+let drag:PlanDrag | null = null;
+
+function newFurniture(kind:RoomKind):RoomItem | null {
+  if (room.items.length >= 24) {
+    storage.textContent = 'The planner supports up to 24 pieces.';
+    return null;
+  }
+  let n=1; while(room.items.some(item=>item.id===kind+'-'+n))n++;
+  const item=makeItem(kind,kind+'-'+n);
+  if(n>1)item.name+=' '+n;
+  return item;
+}
+
+root.addEventListener('pointerdown', event=>{
+  if (event.button!==0 || !event.isPrimary || drag || showing3d || !(event.target instanceof Element)) return;
+  const group=event.target.closest<SVGGElement>('#room-plan [data-piece]');
+  const kind=event.target.closest<HTMLButtonElement>('#add-furniture [data-kind]')?.dataset.kind;
+  const plan=drawing.querySelector('svg');
+  const matrix=plan?.getScreenCTM();
+  if (!plan || !matrix || (group && placing)) return;
+  const current=room.items.find(it=>it.id===group?.dataset.piece);
+  const addition=kind==='bed'||kind==='desk'||kind==='chair' ? newFurniture(kind) : null;
+  const item=current ?? addition;
+  if (!item) return;
+  const inverse=matrix.inverse();
+  const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(inverse);
+  const {width,depth}=footprint(item);
+  drag={pointer:event.pointerId,startX:event.clientX,startY:event.clientY,plan,inverse,item,addition:!current,
+    offsetX:current?point.x-item.x:width/2,offsetZ:current?point.y-item.z:depth/2,
+    visual:group ?? svg('rect',{class:'plan-ghost',width,height:depth,rx:4,fill:'#80b8aa',opacity:.75,
+      stroke:'#154d45','stroke-width':2,'vector-effect':'non-scaling-stroke','pointer-events':'none'}),active:false};
+});
+function dragPoint(event:PointerEvent, gesture:PlanDrag) {
+  // Keep the same plan transform until release so an out-of-bounds piece cannot shift the canvas mid-drag.
+  const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(gesture.inverse);
+  const rect=gesture.plan.getBoundingClientRect();
+  return { x:snapOffset(point.x-gesture.offsetX),z:snapOffset(point.y-gesture.offsetZ),
+    inside:event.clientX>=rect.left&&event.clientX<=rect.right&&event.clientY>=rect.top&&event.clientY<=rect.bottom &&
+      (!gesture.addition || (point.x>=0&&point.y>=0&&point.x<=room.width&&point.y<=room.depth)) };
+}
+window.addEventListener('pointermove', event=>{
+  const gesture=drag;
+  if (!gesture || event.pointerId!==gesture.pointer) return;
+  if (!gesture.active) {
+    if (Math.hypot(event.clientX-gesture.startX,event.clientY-gesture.startY)<5) return;
+    gesture.active=true;
+    root.setPointerCapture(event.pointerId);
+    root.classList.add('is-dragging');
+    if (gesture.addition) gesture.plan.append(gesture.visual);
+  }
+  const {x,z,inside}=dragPoint(event,gesture);
+  gesture.visual.toggleAttribute('visibility',false);
+  if (!inside) gesture.visual.setAttribute('visibility','hidden');
+  gesture.visual.setAttribute('transform',gesture.addition ? `translate(${x} ${z})` : `translate(${x-gesture.item.x} ${z-gesture.item.z})`);
+});
+function clearDrag(gesture:PlanDrag) {
+  drag=null;
+  root.classList.remove('is-dragging');
+  if (gesture.addition) gesture.visual.remove();
+  else {
+    gesture.visual.removeAttribute('visibility');
+    gesture.visual.removeAttribute('transform');
+  }
+}
+window.addEventListener('pointerup', event=>{
+  if (!drag || drag.pointer!==event.pointerId) return;
+  const gesture=drag;
+  const {x,z,inside}=dragPoint(event,gesture);
+  clearDrag(gesture);
+  if (gesture.active && inside) {
+    gesture.item.x=x; gesture.item.z=z;
+    if(gesture.addition)room.items.push(gesture.item);
+    save(); select(gesture.item.id);
+  }
+});
+window.addEventListener('pointercancel',event=>{
+  if(drag?.pointer===event.pointerId)clearDrag(drag);
+});
+window.addEventListener('keydown',event=>{
+  if(event.key==='Escape' && drag)clearDrag(drag);
+});
 
 function refresh() {
   const item = selectedItem();
@@ -236,10 +330,8 @@ element<HTMLFormElement>('dimensions').addEventListener('submit', event=>{
 element<HTMLDivElement>('add-furniture').addEventListener('click',event=>{
   const kind=event.target instanceof Element ? event.target.closest('button')?.getAttribute('data-kind') : null;
   if(kind!=='bed'&&kind!=='desk'&&kind!=='chair')return;
-  if(room.items.length>=24){storage.textContent='The planner supports up to 24 pieces.';return;}
-  let n=1; while(room.items.some(item=>item.id===kind+'-'+n))n++;
-  const added=makeItem(kind as RoomKind,kind+'-'+n);
-  if(n>1)added.name+=' '+n;
+  const added=newFurniture(kind);
+  if(!added)return;
   room.items.push(added);
   save(); select(added.id);
 });
@@ -266,6 +358,7 @@ element<HTMLButtonElement>('remove-piece').addEventListener('click',()=>{
 });
 placeButton.addEventListener('click',()=>{placing=!placing;refresh();});
 function setMode(is3d:boolean) {
+  if(drag)clearDrag(drag);
   showing3d=is3d; placing=false;
   drawing.hidden=is3d;
   perspectiveHost.hidden=!is3d;

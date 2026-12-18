@@ -1,12 +1,14 @@
 # Room planner: will the furniture fit?
 
-Measure the room and furniture in whole centimetres. Open **Room planner** from the 3D modeller, enter the room measurements, then add a bed, desk or chair. Preset dimensions are starting points, not standard furniture sizes. Rename or resize each piece to match the one you're moving. The starter plan is a small bedroom plus study corner.
+Measure the room and furniture in whole centimetres. Open **Room planner** from the 3D modeller, enter the room measurements, then add a bed, desk or chair. Preset dimensions are starting points, not standard furniture sizes. Rename or resize each piece to match the one you're moving. The starter plan is a small bedroom plus study corner. Use **Custom piece** for a sofa, cabinet, bed, desk/table, chair or simple volume. Name it, enter actual width, depth and height, and pick a finish. Change the finish later in the inspector. The planner checks the same footprint for every shape.
 
 **Drag an item from the catalogue** to place it, or drag an existing piece to try a different spot. Clicking a catalogue button still adds its preset, and **Place selected** lets you choose a spot without dragging. Drop positions snap to 5 cm. The **Left offset** and **Top offset** fields measure from the plan's upper-left corner and allow exact 1 cm edits.
 
 **Rotate 90°** turns the selected piece clockwise every time you press it: 0°, 90°, 180°, 270°, then back to 0°. The short mark in the plan shows which way the piece faces. The top-left point of its footprint stays fixed. Your layout, including its rotation, is saved in this browser.
 
 The fit check works with rectangular footprints. Touching an edge is allowed, but shared interior area is flagged as overlap. Pieces outside the room get a separate warning. It does not check door swing, route width, irregular walls, stairs or accessibility.
+
+The header switch changes between the **light clay-and-cream** and **dark espresso** themes. That preference is saved separately from the layout and does not reset the camera or change furniture measurements.
 
 ## Inspect the same room in 3D
 

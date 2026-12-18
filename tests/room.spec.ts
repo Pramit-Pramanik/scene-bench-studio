@@ -105,6 +105,10 @@ test('a custom piece keeps its shape, dimensions, finish, and rotation after rel
   const piece=page.getByRole('button',{name:'Hall cabinet',exact:true});
   await expect(piece.locator('..')).toContainText(/83\s*[x×]\s*131 cm/);
   await page.getByRole('button',{name:'Rotate 90°'}).click();
+  await expect.poll(()=>page.evaluate(()=>{
+    const raw=localStorage.getItem('scene-bench-room-v1');
+    return raw ? JSON.parse(raw).items.find((item:{name:string})=>item.name==='Hall cabinet')?.turns : undefined;
+  })).toBe(1);
   await page.reload();
   await piece.click();
   await expect(piece.locator('..')).toContainText(/131\s*[x×]\s*83 cm/);

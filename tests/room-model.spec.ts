@@ -25,6 +25,13 @@ test('legacy rotations migrate and four turns remain distinct and valid',()=>{
   }
   expect(parseRoom(JSON.stringify({...initialRoom,items:[{...item,turns:4,rotated:true}]}))).toBeNull();
 });
+test('custom shape and finish round-trip without inferring them from the name',()=>{
+  const piece={...makeItem('sofa','custom-1'),name:'Bed for the guest room',kind:'sofa',finish:'clay'};
+  const plan={...initialRoom,items:[piece]};
+  expect(parseRoom(JSON.stringify(plan))).toEqual(plan);
+  expect(parseRoom(JSON.stringify({...plan,items:[{...piece,kind:'unrecognized'}]}))).toBeNull();
+  expect(parseRoom(JSON.stringify({...plan,items:[{...piece,finish:'invalid'}]}))).toBeNull();
+});
 test('stored plans validate exact integer centimetres, item limits and unique IDs',()=>{
   expect(parseRoom(JSON.stringify(initialRoom))).toEqual(initialRoom);
   expect(parseRoom(JSON.stringify({...initialRoom,width:340.5}))).toBeNull();

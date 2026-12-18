@@ -1,11 +1,27 @@
-export interface RoomItem {id:string; name:string; width:number; depth:number; height:number; x:number; z:number; turns:number}
+export interface RoomItem {id:string; name:string; width:number; depth:number; height:number; x:number; z:number; turns:number; kind?:RoomKind; finish?:RoomFinish}
 export interface Room {width:number; depth:number; items:RoomItem[]}
-export type RoomKind = 'bed' | 'desk' | 'chair';
+export const roomKinds = ['bed','desk','chair','sofa','cabinet','block'] as const;
+export type RoomKind = typeof roomKinds[number];
+export const roomFinishes = {linen:'#dbb995',clay:'#bd7155',olive:'#879468',walnut:'#87624c'} as const;
+export type RoomFinish = keyof typeof roomFinishes;
+export function isRoomKind(value:unknown):value is RoomKind {
+  return typeof value==='string' && (roomKinds as readonly string[]).includes(value);
+}
+export function isRoomFinish(value:unknown):value is RoomFinish {
+  return typeof value==='string' && Object.hasOwn(roomFinishes,value);
+}
+export function roomKind(item:RoomItem):RoomKind {
+  const prefix=item.id.split('-')[0];
+  return item.kind ?? (isRoomKind(prefix) ? prefix : 'block');
+}
 
 const presets = {
   bed: {name:'Bed', width:140, depth:200, height:60, x:15, z:25},
   desk: {name:'Desk', width:120, depth:60, height:75, x:200, z:20},
   chair: {name:'Chair', width:50, depth:50, height:90, x:228, z:105},
+  sofa: {name:'Sofa', width:150, depth:80, height:80, x:0, z:0},
+  cabinet: {name:'Cabinet', width:90, depth:45, height:110, x:0, z:0},
+  block: {name:'Custom piece', width:80, depth:50, height:75, x:0, z:0},
 };
 
 export function makeItem(kind:RoomKind,id:string):RoomItem {
@@ -55,14 +71,16 @@ export function parseRoom(json:string):Room|null {
   const ids=new Set<string>();
   for (const item of items as unknown[]) {
     if (!record(item)) return null;
-    const {id,name,width,depth,height,x,z,rotated,turns}=item;
+    const {id,name,width,depth,height,x,z,rotated,turns,kind,finish}=item;
     const angle = turns === undefined && typeof rotated === 'boolean' ? Number(rotated) : turns;
     if (typeof id!=='string' || !/^[\w-]{1,64}$/.test(id) || ids.has(id) ||
         typeof name!=='string' || !name.trim() || name.length>40 ||
         !whole(width,10,500) || !whole(depth,10,500) || !whole(height,10,500) ||
-        !whole(x,-2000,2000) || !whole(z,-2000,2000) || !whole(angle,0,3)) return null;
+        !whole(x,-2000,2000) || !whole(z,-2000,2000) || !whole(angle,0,3) ||
+        (kind !== undefined && !isRoomKind(kind)) || (finish !== undefined && !isRoomFinish(finish))) return null;
     ids.add(id);
-    clean.push({id,name,width,depth,height,x,z,turns:angle});
+    clean.push({id,name,width,depth,height,x,z,turns:angle,
+      ...(kind !== undefined ? {kind} : {}), ...(finish !== undefined ? {finish} : {})});
   }
   return {width,depth,items:clean};
 }

@@ -5,6 +5,7 @@ import { createScene, shapeColors } from './scene';
 import { bindPicking, pickMesh } from './picking';
 import { addShape, checkedScene, degreesFromRotation, groundNode, groupSiblings, initialScene, locate, rotationFromDegrees, ungroupNode, validateWorld } from './scene-model';
 import { decodeScene, type SceneDocument, type SceneNodeSpec } from './scene-format';
+import { createHistory } from './history';
 
 function byId<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -33,6 +34,9 @@ const openScene = byId<HTMLButtonElement>('open-scene');
 const saveScene = byId<HTMLButtonElement>('save-scene');
 const fileInput = byId<HTMLInputElement>('scene-file');
 const fileFeedback = byId<HTMLParagraphElement>('file-feedback');
+const undoButton = byId<HTMLButtonElement>('undo');
+const redoButton = byId<HTMLButtonElement>('redo');
+const historyFeedback = byId<HTMLParagraphElement>('history-feedback');
 
 function showUnavailable(message: string) {
   viewport.dataset.state = 'unavailable';
@@ -43,7 +47,7 @@ function showUnavailable(message: string) {
   fallback.setAttribute('role', 'status');
   form.hidden = true;
   selectionStatus.hidden = true;
-  for (const b of [reset, addCube, addSphere, groupButton, ungroupButton, openScene, saveScene]) b.disabled = true;
+  for (const b of [reset, addCube, addSphere, groupButton, ungroupButton, openScene, saveScene, undoButton, redoButton]) b.disabled = true;
   for (const input of objects.querySelectorAll('button, input')) input.setAttribute('disabled', '');
 }
 
@@ -86,14 +90,21 @@ function start() {
   };
 
   let documentState = structuredClone(initialScene);
-  let revision = 0;
-  let savedRevision = 0;
+  let savedDocument = documentState;
+  const history = createHistory<{ doc: SceneDocument; id: string | null }>();
   let importSequence = 0;
   let selected: string | null = null;
   let outline: BoxHelper | null = null;
   const checked = new Set<string>();
   const treeButtons = new Map<string, HTMLButtonElement>();
   const ray = new Raycaster();
+  const snapshot = () => ({ doc: documentState, id: selected });
+  const sameScene = (a: SceneDocument, b: SceneDocument) => JSON.stringify(a) === JSON.stringify(b);
+  const syncHistory = () => {
+    undoButton.disabled = !history.canUndo;
+    redoButton.disabled = !history.canRedo;
+    historyFeedback.textContent = savedDocument === documentState ? 'No unsaved edits' : 'Unsaved edits';
+  };
 
   const removeOutline = () => {
     if (outline) { scene.remove(outline); outline.dispose(); outline = null; }
@@ -178,8 +189,12 @@ function start() {
     try {
       const draft = structuredClone(documentState);
       const outcome = operation(draft);
-      replace(checkedScene(draft), outcome.id, outcome.note, topology);
-      revision++;
+      const next = checkedScene(draft);
+      if (!sameScene(next, documentState)) {
+        history.record(snapshot());
+        replace(next, outcome.id, outcome.note, topology);
+        syncHistory();
+      }
     } catch (error) {
       selectionStatus.textContent = error instanceof Error ? error.message : 'Could not edit the scene.';
     }
@@ -234,7 +249,8 @@ function start() {
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 15000);
-    savedRevision = revision;
+    savedDocument = documentState;
+    syncHistory();
     reportFile('Scene download started.');
   });
   fileInput.addEventListener('change', async () => {
@@ -246,20 +262,42 @@ function start() {
       if (file.size > 262144) throw new Error('Scene JSON must be at most 256 KiB.');
       const candidate = validateWorld(decodeScene(await file.text()));
       if (ticket !== importSequence || viewport.dataset.state !== 'ready') return;
-      if (revision !== savedRevision && !window.confirm('Replace your unsaved scene changes?')) {
+      if (savedDocument !== documentState && !window.confirm('Replace your unsaved scene changes?')) {
         reportFile('Open cancelled. Your current scene is unchanged.');
         return;
       }
-      replace(candidate, null, 'Select a shape to edit it.', true);
+      const same = sameScene(candidate, documentState);
+      if (!same) history.record(snapshot());
+      replace(same ? documentState : candidate, null, 'Select a shape to edit it.', true);
       controls.reset();
       render();
-      savedRevision = ++revision;
+      savedDocument = documentState;
+      syncHistory();
       reportFile('Scene opened: ' + file.name);
     } catch (error) {
       if (ticket === importSequence && viewport.dataset.state === 'ready') {
         reportFile(error instanceof Error ? error.message : 'Could not open this scene file.');
       }
     }
+  });
+
+  const navigateHistory = (direction: 'undo' | 'redo') => {
+    if (viewport.dataset.state !== 'ready') return;
+    const state = history[direction](snapshot());
+    if (!state) return;
+    replace(state.doc, state.id, direction === 'undo' ? 'Edit undone.' : 'Edit restored.', true);
+    syncHistory();
+  };
+  undoButton.addEventListener('click', () => navigateHistory('undo'));
+  redoButton.addEventListener('click', () => navigateHistory('redo'));
+  document.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.isComposing || event.altKey || (!event.ctrlKey && !event.metaKey) ||
+        (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))) return;
+    const key = event.key.toLowerCase();
+    const direction = key === 'z' ? (event.shiftKey ? 'redo' : 'undo') : key === 'y' && event.ctrlKey ? 'redo' : null;
+    if (!direction || viewport.dataset.state !== 'ready' || (direction === 'undo' ? !history.canUndo : !history.canRedo)) return;
+    event.preventDefault();
+    navigateHistory(direction);
   });
 
   controls.addEventListener('change', render);
@@ -270,6 +308,7 @@ function start() {
   viewport.dataset.state = 'ready';
   reset.disabled = addCube.disabled = addSphere.disabled = openScene.disabled = saveScene.disabled = false;
   replace(documentState, null, 'Select a shape to edit it.', true);
+  syncHistory();
   resize();
 
   renderer.domElement.addEventListener('webglcontextlost', () => {

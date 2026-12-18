@@ -11,7 +11,7 @@
       <header class="mast">
         <div><h1>Scene Bench<span aria-hidden="true">.</span></h1>
         <p>Build with simple shapes, then arrange them on the stage.</p></div>
-        <p class="stage">05 <span>Rotation</span></p>
+        <p class="stage">06 <span>Rotation &amp; history</span></p>
       </header>
 
       <section class="workbench" aria-labelledby="viewport-title">
@@ -19,12 +19,15 @@
           <div class="bar">
             <h2 id="viewport-title">Perspective</h2>
             <div class="file-actions">
+              <button id="undo" type="button" aria-keyshortcuts="Control+Z Meta+Z" disabled>Undo</button>
+              <button id="redo" type="button" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" disabled>Redo</button>
               <button id="reset" type="button" disabled>Reset camera</button>
               <button id="open-scene" type="button" disabled>Open scene</button>
               <button id="save-scene" type="button" disabled>Save JSON</button>
               <input id="scene-file" type="file" accept=".json,application/json" hidden>
             </div>
           </div>
+          <p id="history-feedback" class="history-feedback">No unsaved edits</p>
           <p id="file-feedback" class="file-feedback" role="status" hidden></p>
           <div id="viewport" class="viewport" role="img" aria-label="Three-dimensional scene and ground grid." data-state="loading">
             <p id="fallback" class="fallback" hidden></p>

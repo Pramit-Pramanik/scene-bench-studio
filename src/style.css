@@ -75,3 +75,4 @@ button { font: inherit; }
 .file-feedback[hidden] { display: none; }
 @media (max-width: 465px) { .bar:has(.file-actions) { align-items: start; flex-direction: column; } .file-actions { justify-content: start; } }
 #transform .rotation-fields { margin-top: 9px; }
+.history-feedback { margin: 0; padding: 6px 14px; color: #ccdae8; font-size: .79rem; border-bottom: 1px solid #344259; }

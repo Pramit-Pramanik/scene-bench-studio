@@ -1,11 +1,12 @@
 import './style.css';
 import './room.css';
 import type { createRoomPreview } from './room-3d';
-import { footprint, initialRoom, makeItem, parseRoom, roomIssues, snapOffset, type Room, type RoomItem, type RoomKind } from './room-model';
+import { footprint, initialRoom, isRoomFinish, isRoomKind, makeItem, parseRoom, roomFinishes, roomIssues, roomKind, snapOffset, type Room, type RoomItem, type RoomKind } from './room-model';
 
 document.title = 'Room Planner | Scene Bench';
 const root = document.createElement('main');
 root.className = 'bench room';
+const finishes = '<option value="">Original finish</option>' + Object.keys(roomFinishes).map(name=>'<option value="'+name+'">'+name[0]!.toUpperCase()+name.slice(1)+'</option>').join('');
 root.innerHTML = `
   <header class="mast room-mast">
     <div>
@@ -18,6 +19,7 @@ root.innerHTML = `
     <aside class="room-catalog" aria-labelledby="catalog-heading">
       <h2 id="catalog-heading">Furniture catalogue</h2>
       <p class="catalog-hint">Drag to the floor plan or tap to add.</p>
+      <button id="open-custom" class="catalog-custom" type="button"><span aria-hidden="true">＋</span> Custom piece</button>
       <div id="add-furniture" class="catalog-items">
         <button data-kind="bed" type="button" aria-label="Add bed"><svg viewBox="0 0 32 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v15m24-6v6M4 16h24v-4a3 3 0 0 0-3-3H4m3-3h7a2 2 0 0 1 2 2v1H7z"/></svg><span>Bed</span><small>140 × 200 cm</small></button>
 <button data-kind="desk" type="button" aria-label="Add desk"><svg viewBox="0 0 32 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h24v4H4zM7 11v9m18-9v9m-9-9v5h9m-6-3h3"/></svg><span>Desk</span><small>120 × 60 cm</small></button>
@@ -64,6 +66,7 @@ root.innerHTML = `
         <form id="item-detail" class="item-detail" hidden>
           <h3>Edit selected piece</h3>
           <label>Name<input id="piece-name" maxlength="40" required></label>
+          <label>Finish<select id="piece-finish">${finishes}</select></label>
           <div class="room-fields">
             <label>Piece width (cm)<input id="piece-width" type="number" min="10" max="500" step="1" required></label>
             <label>Piece depth (cm)<input id="piece-depth" type="number" min="10" max="500" step="1" required></label>
@@ -81,6 +84,29 @@ root.innerHTML = `
       </section>
     </section>
   </section>
+  <dialog id="custom-dialog" class="custom-dialog" aria-labelledby="custom-heading">
+    <form id="custom-form">
+      <h2 id="custom-heading">Make a custom piece</h2>
+      <p class="fine">Use your actual measurements. The same piece appears in the floor plan and 3D.</p>
+      <label>Furniture name<input id="custom-name" maxlength="40" required autofocus placeholder="e.g. Reading sofa"></label>
+      <div class="room-fields">
+        <label>Shape<select id="custom-kind">
+          <option value="sofa">Sofa</option><option value="cabinet">Cabinet</option>
+          <option value="desk">Desk / table</option><option value="chair">Chair</option>
+          <option value="bed">Bed</option><option value="block">Simple block</option>
+        </select></label>
+        <label>Finish<select id="custom-finish">${finishes}</select></label>
+        <label>Width (cm)<input id="custom-width" type="number" min="10" max="500" step="1" value="150" required></label>
+        <label>Depth (cm)<input id="custom-depth" type="number" min="10" max="500" step="1" value="80" required></label>
+        <label>Height (cm)<input id="custom-height" type="number" min="10" max="500" step="1" value="80" required></label>
+      </div>
+      <p id="custom-feedback" class="fine" role="status"></p>
+      <div class="room-actions custom-actions">
+        <button type="button" id="cancel-custom">Cancel</button>
+        <button class="emphasis" type="submit">Add to room</button>
+      </div>
+    </form>
+  </dialog>
 `;
 document.body.append(root);
 
@@ -107,6 +133,8 @@ let preview: Preview | null = null;
 let showing3d = false;
 let viewRequest = 0;
 const input = (id: string) => element<HTMLInputElement>(id);
+const choice = (id:string) => element<HTMLSelectElement>(id);
+const customDialog = element<HTMLDialogElement>('custom-dialog');
 const KEY = 'scene-bench-room-v1';
 function readRoom(): Room {
   try {
@@ -147,13 +175,15 @@ function draw(bad: ReadonlySet<string>) {
   const vertical=svg('text',{transform:`translate(-4 ${room.depth/2}) rotate(-90)`,...labelStyle});
   horizontal.textContent=room.width+' cm'; vertical.textContent=room.depth+' cm';
   plan.append(horizontal,vertical);
-  room.items.forEach((item, i) => {
+  const shapes={bed:'#e7be93',desk:'#cea284',chair:'#bfbd9d',sofa:'#dd9f89',cabinet:'#d4b59c',block:'#e6ce9f'};
+  room.items.forEach(item => {
     const {width, depth} = footprint(item);
     const group = svg('g', { 'data-piece':item.id, class:item.id === selected ? 'plan-piece is-selected' : 'plan-piece' });
     const warning = bad.has(item.id);
+    const finish = item.finish ? 'color-mix(in srgb, '+roomFinishes[item.finish]+' 60%, #fff0d6)' : shapes[roomKind(item)];
     group.append(svg('rect',{ x:item.x,y:item.z,width,height:depth,rx:Math.min(6,width/8,depth/8),
-      fill:warning ? '#f2b9af' : item.id === selected ? '#f7dcaa' : ['#a2c9b7','#bccce1','#c4c9a6'][i%3]!,
-      stroke:warning ? '#963d34' : '#354f59','stroke-width':item.id===selected ? 2.5 : 1.5,'vector-effect':'non-scaling-stroke' }));
+      fill:warning ? '#f1ad9e' : finish,
+      stroke:warning ? '#963d34' : item.id === selected ? '#883b2c' : '#634b3b','stroke-width':item.id===selected ? 2.5 : 1.5,'vector-effect':'non-scaling-stroke' }));
     const front = [
       [item.x + width*.33, item.z + depth*.87, item.x + width*.67, item.z + depth*.87],
       [item.x + width*.13, item.z + depth*.33, item.x + width*.13, item.z + depth*.67],
@@ -307,6 +337,7 @@ function refresh() {
   element('piece-angle').hidden=!item;
   if(item) {
     input('piece-name').value=item.name;
+    choice('piece-finish').value=item.finish ?? '';
     for(const field of ['width','depth','height','x','z'] as const) input('piece-'+field).value=String(item[field]);
     element('piece-angle').textContent = (item.turns * 90) + '°';
   }
@@ -349,12 +380,53 @@ element<HTMLDivElement>('add-furniture').addEventListener('click',event=>{
   room.items.push(added);
   save(); select(added.id);
 });
+element<HTMLButtonElement>('open-custom').addEventListener('click',()=>{
+  element('custom-feedback').textContent='';
+  customDialog.showModal();
+});
+element<HTMLButtonElement>('cancel-custom').addEventListener('click',()=>customDialog.close());
+input('custom-name').addEventListener('input',()=>input('custom-name').setCustomValidity(''));
+element<HTMLFormElement>('custom-form').addEventListener('submit',event=>{
+  event.preventDefault();
+  const name=input('custom-name').value.trim(), kind=choice('custom-kind').value, finish=choice('custom-finish').value;
+  if(!name) {
+    input('custom-name').setCustomValidity('Enter a name for this piece.');
+    input('custom-name').reportValidity();
+    return;
+  }
+  if(room.items.length>=24) {
+    element('custom-feedback').textContent='The room is full. Remove a piece before adding another.';
+    return;
+  }
+  if(!isRoomKind(kind))return;
+  let n=1;
+  while(room.items.some(it=>it.id==='custom-'+n))n++;
+  const item:RoomItem={...makeItem(kind,'custom-'+n),name,kind,
+    width:input('custom-width').valueAsNumber,depth:input('custom-depth').valueAsNumber,height:input('custom-height').valueAsNumber,
+    x:0,z:0,...(isRoomFinish(finish)?{finish}:{})};
+  // Try open spots alongside existing pieces. If none fit, add visibly and let the fit check explain why.
+  const right=(it:RoomItem)=>it.x+footprint(it).width;
+  const bottom=(it:RoomItem)=>it.z+footprint(it).depth;
+  const boxes=room.items;
+  const xs=[0,...boxes.map(right),room.width-item.width].filter(x=>x>=0&&x+item.width<=room.width);
+  const zs=[0,...boxes.map(bottom),room.depth-item.depth].filter(z=>z>=0&&z+item.depth<=room.depth);
+  const free=zs.flatMap(z=>xs.map(x=>({x,z}))).find(({x,z})=>
+    !boxes.some(it=>x<right(it)&&x+item.width>it.x&&z<bottom(it)&&z+item.depth>it.z));
+  if(free)Object.assign(item,free);
+  room.items.push(item);
+  save(); select(item.id);
+  customDialog.close();
+  input('custom-name').value='';
+});
 itemForm.addEventListener('submit',event=>{
   event.preventDefault();
   const item=selectedItem(), name=input('piece-name').value.trim();
   if(!item)return;
   if(!name){storage.textContent='Enter a name for the piece.';return;}
   item.name=name;
+  const finish=choice('piece-finish').value;
+  if(isRoomFinish(finish))item.finish=finish;
+  else delete item.finish;
   for(const field of ['width','depth','height','x','z'] as const) item[field]=input('piece-'+field).valueAsNumber;
   save(); refresh();
 });

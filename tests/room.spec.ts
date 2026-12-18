@@ -70,6 +70,37 @@ test('touch can drag a piece without scrolling the page',async({browser,baseURL}
   } finally { await context.close(); }
 });
 
+test('a custom piece keeps its shape, dimensions, finish, and rotation after reload',async({page})=>{
+  await page.goto('/?view=room');
+  await page.getByRole('button',{name:'Custom piece'}).focus();
+  await page.keyboard.press('Enter');
+  const dialog=page.getByRole('dialog',{name:'Make a custom piece'});
+  await expect(dialog.getByLabel('Furniture name')).toBeFocused();
+  await dialog.getByLabel('Furniture name').fill('Hall cabinet');
+  await dialog.getByLabel('Shape').selectOption('cabinet');
+  await dialog.getByLabel('Finish').selectOption('clay');
+  await dialog.getByLabel('Width (cm)',{exact:true}).fill('0');
+  const add=dialog.getByRole('button',{name:'Add to room'});
+  await add.click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('Width (cm)',{exact:true}).fill('83');
+  await dialog.getByLabel('Depth (cm)',{exact:true}).fill('131');
+  await dialog.getByLabel('Height (cm)',{exact:true}).fill('77');
+  await add.click();
+  await expect(dialog).toBeHidden();
+  const piece=page.getByRole('button',{name:'Hall cabinet',exact:true});
+  await expect(piece.locator('..')).toContainText('83 x 131 cm');
+  await page.getByRole('button',{name:'Rotate 90°'}).click();
+  await page.reload();
+  await piece.click();
+  await expect(piece.locator('..')).toContainText('131 x 83 cm');
+  await expect(page.locator('#piece-finish')).toHaveValue('clay');
+  await expect(page.locator('#piece-angle')).toHaveText('90°');
+  await expect(page.locator('#piece-height')).toHaveValue('77');
+  await page.getByRole('button',{name:'3D perspective'}).click();
+  await expect(page.locator('#room-perspective canvas')).toBeVisible();
+});
+
 test('the planner flags overlap, outside furniture and preserves the layout on reload',async({page})=>{
   await page.goto('/');
   await page.getByRole('link',{name:'Room planner',exact:true}).click();

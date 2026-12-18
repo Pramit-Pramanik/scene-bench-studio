@@ -6,13 +6,21 @@ Measure the room and furniture in whole centimetres. Open **Room planner** from 
 
 **Rotate 90°** turns the selected piece clockwise every time you press it: 0°, 90°, 180°, 270°, then back to 0°. The short mark in the plan shows which way the piece faces. The top-left point of its footprint stays fixed. Your layout, including its rotation, is saved in this browser.
 
-The fit check works with rectangular footprints. Touching an edge is allowed, but shared interior area is flagged as overlap. Pieces outside the room get a separate warning. It does not check door swing, route width, irregular walls, stairs or accessibility.
+The fit check uses rectangular furniture footprints. Touching an edge is allowed; overlapping or crossing the room boundary is flagged. Interior floor area is shown in square metres from the measured width and depth.
+
+## Walls, doors and windows
+
+Open **Walls & openings**. The four perimeter walls follow the inside dimensions of the room. Set wall height and paint, and try honey oak, limestone tile or slate flooring. To add an opening, select a wall, enter the distance from its start and the opening width, and choose the hinge end if it is a door. North and south offsets are measured left to right; east and west offsets run top to bottom. Openings can't overlap each other or extend beyond the wall.
+
+Doors use a 90° inward swing. If a furniture footprint intrudes into the swing, the plan highlights it and the fit panel names the obstruction. This doesn't model outward, sliding or folding doors. Windows use a fixed visual sill and do not contribute to the furniture fit check.
+
+Select a piece and choose **Check gaps** to compare its nearest facing spaces with a target you enter. Dashed marks show the distances, not a complete route through the room. Door and gap results are planning estimates, not a building-code or accessibility assessment. The room itself is still rectangular.
 
 The header switch changes between the **light clay-and-cream** and **dark espresso** themes. That preference is saved separately from the layout and does not reset the camera or change furniture measurements.
 
 ## Inspect the same room in 3D
 
-Choose **3D perspective**. Drag furniture to move it, or drag an empty part of the view to orbit. A successful drop updates the same measured layout as the floor plan. The bed has separate frame, headboard, mattress, pillows and bedding; the desk has drawer and legs; the chair has a seat and back. Scene Bench generates those models to your measurements with Three.js rounded geometry, materials and shadows. No furniture images or external model downloads are needed.
+Choose **3D perspective**. Near walls cut away as you orbit so furniture remains visible. Orbit to the opposite side to see the full openings on those walls. Drag furniture to move it, or drag an empty part of the view to orbit. A successful drop updates the same measured layout as the floor plan. The bed has separate frame, headboard, mattress, pillows and bedding; the desk has drawer and legs; the chair has a seat and back. Scene Bench generates those models to your measurements with Three.js rounded geometry, materials and shadows. No furniture images or external model downloads are needed.
 
 Use **Isometric**, **Overhead**, **Front**, or **Focus selected**. Three.js OrbitControls handles free camera movement; Tween.js animates the presets and stops when you take over. With reduced motion turned on, presets switch immediately. Browsers without WebGL can still use the floor plan and fit checks. The 3D view uses exactly the same occupied rectangles as the plan, not the contour of the individual decorative meshes.
 

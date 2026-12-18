@@ -1,5 +1,5 @@
 import { expect,test } from '@playwright/test';
-import { Box3, Vector3 } from 'three';
+import { Box3, MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { createHash } from 'node:crypto';
 import { makeFurniture } from '../src/room-furniture';
 import { initialRoom } from '../src/room-model';
@@ -41,6 +41,37 @@ test('camera presets and focus render distinct views; floor plan remains availab
   await expect(page.locator('#room-plan svg')).toBeVisible();
   await expect(host).toBeHidden();
 });
+test('dragging a generated desk in 3D moves its floor-plan footprint',async({page})=>{
+  await page.setViewportSize({width:1280,height:800});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto('/?view=room');
+  await page.getByRole('button',{name:'3D perspective',exact:true}).click();
+  await page.getByRole('button',{name:'Overhead',exact:true}).click();
+  const view = page.locator('#room-perspective');
+  const box=(await view.locator('canvas').boundingBox())!;
+  const camera=new PerspectiveCamera(44,box.width/box.height,.03,180);
+  camera.zoom=Math.min(1,camera.aspect);
+  const centre=new Vector3(1.7,.45,1.45);
+  const distance=Math.hypot(3.4,2.9,.9)/2/Math.sin(MathUtils.degToRad(22))*1.12;
+  camera.position.copy(centre).addScaledVector(new Vector3(0,1,.025).normalize(),distance);
+  camera.lookAt(centre);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  const deskTop=new Vector3(2.6,.75,.5).project(camera);
+  const x=box.x+(deskTop.x+1)*box.width/2, y=box.y+(1-deskTop.y)*box.height/2;
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  await page.mouse.move(x-35,y+30,{steps:8});
+  await page.mouse.up();
+  await expect(page.getByRole('button',{name:'Desk',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(view).toHaveAttribute('data-camera-view','top');
+  const offset=Number(await page.getByLabel('Left offset (cm)').inputValue());
+  expect(offset).toBeLessThan(200);
+  expect(offset % 5).toBe(0);
+  await page.getByRole('button',{name:'Floor plan',exact:true}).click();
+  await expect(page.getByLabel('Left offset (cm)')).toHaveValue(String(offset));
+});
+
 test('without WebGL the floor planner stays usable',async({page})=>{
   await page.addInitScript(()=>{
     const original=HTMLCanvasElement.prototype.getContext;

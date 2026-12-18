@@ -9,12 +9,21 @@ root.className = 'bench room';
 root.innerHTML = `
   <header class="mast room-mast">
     <div>
+      <span class="brand-label">Scene Bench / Layout studio</span>
       <h1>Room planner<span aria-hidden="true">.</span></h1>
-      <p>Check what fits before you move the furniture.</p>
     </div>
     <a class="workspace-link" href="?view=scene">Open 3D modeller</a>
   </header>
   <section class="room-layout" aria-label="Room planning workspace">
+    <aside class="room-catalog" aria-labelledby="catalog-heading">
+      <h2 id="catalog-heading">Furniture catalogue</h2>
+      <p class="catalog-hint">Drag to the floor plan or tap to add.</p>
+      <div id="add-furniture" class="catalog-items">
+        <button data-kind="bed" type="button" aria-label="Add bed"><svg viewBox="0 0 32 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v15m24-6v6M4 16h24v-4a3 3 0 0 0-3-3H4m3-3h7a2 2 0 0 1 2 2v1H7z"/></svg><span>Bed</span><small>140 × 200 cm</small></button>
+<button data-kind="desk" type="button" aria-label="Add desk"><svg viewBox="0 0 32 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h24v4H4zM7 11v9m18-9v9m-9-9v5h9m-6-3h3"/></svg><span>Desk</span><small>120 × 60 cm</small></button>
+<button data-kind="chair" type="button" aria-label="Add chair"><svg viewBox="0 0 32 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 13 8 3h13l-1 10M7 13h16v4H7zm2 4-2 4m14-4 2 4"/></svg><span>Chair</span><small>50 × 50 cm</small></button>
+      </div>
+    </aside>
     <section class="room-surface" aria-labelledby="plan-heading">
       <header class="room-bar">
         <h2 id="plan-heading">Room view</h2>
@@ -22,6 +31,7 @@ root.innerHTML = `
           <button type="button" id="show-plan" aria-pressed="true">Floor plan</button>
           <button type="button" id="show-perspective" aria-pressed="false">3D perspective</button>
           <button type="button" id="place" aria-pressed="false">Place selected</button>
+          <div class="rotation-control"><button id="rotate-piece" type="button" aria-label="Rotate 90°" title="Rotate the selected piece clockwise"><span class="rotate-label">Rotate</span><span class="rotate-icon" aria-hidden="true">↻</span> 90°</button><output id="piece-angle" aria-label="Current rotation"></output></div>
         </div>
       </header>
       <div id="room-plan" class="room-plan"></div>
@@ -39,7 +49,7 @@ root.innerHTML = `
         <p class="fine">Checks footprints only. It does not measure door swing, walkways, or accessibility clearances.</p>
       </div>
     </section>
-    <section class="room-panel" aria-label="Room and furniture dimensions">
+    <section class="room-panel" aria-label="Room and furniture inspector">
       <form id="dimensions">
         <h2>Room measurements</h2>
         <div class="room-fields">
@@ -49,12 +59,7 @@ root.innerHTML = `
         <button type="submit">Update room</button>
       </form>
       <section class="furniture-panel" aria-labelledby="furniture-heading">
-        <h2 id="furniture-heading">Furniture</h2>
-        <div class="room-actions" id="add-furniture">
-          <button data-kind="bed" type="button">Add bed</button>
-          <button data-kind="desk" type="button">Add desk</button>
-          <button data-kind="chair" type="button">Add chair</button>
-        </div>
+        <h2 id="furniture-heading">In this room</h2>
         <ul id="furniture-list" class="furniture-list"></ul>
         <form id="item-detail" class="item-detail" hidden>
           <h3>Edit selected piece</h3>
@@ -66,7 +71,6 @@ root.innerHTML = `
             <label>Left offset (cm)<input id="piece-x" type="number" min="-2000" max="2000" step="1" required></label>
             <label>Top offset (cm)<input id="piece-z" type="number" min="-2000" max="2000" step="1" required></label>
           </div>
-          <div class="rotation-control"><button id="rotate-piece" type="button">Rotate 90°</button><output id="piece-angle" aria-label="Current rotation"></output></div>
           <p class="fine">Offsets are measured from the top-left of the room. Rotation keeps that corner of the footprint fixed.</p>
           <div class="room-actions">
             <button class="emphasis" type="submit">Apply placement</button>
@@ -134,16 +138,21 @@ function draw(bad: ReadonlySet<string>) {
   const plan = svg('svg', { viewBox: [minX,minZ,maxX-minX,maxZ-minZ].join(' '),
     role: 'img', 'aria-label': 'Room footprint diagram in centimetres; details are in the furniture list.' });
   const grid = svg('pattern', { id:'room-grid', width:25, height:25, patternUnits:'userSpaceOnUse' });
-  grid.append(svg('path',{ d:'M25 0H0V25',fill:'none',stroke:'#9fbdc7',opacity:.35,'stroke-width':.75 }));
+  grid.append(svg('path',{ d:'M25 0H0V25',fill:'none',stroke:'var(--plan-grid, #9fbdc7)',opacity:.40,'stroke-width':.75 }));
   const defs = svg('defs',{}); defs.append(grid); plan.append(defs);
-  plan.append(svg('rect',{ x:0,y:0,width:room.width,height:room.depth,fill:'#edf4f4',stroke:'#263747','stroke-width':2,'vector-effect':'non-scaling-stroke' }));
+  plan.append(svg('rect',{ x:0,y:0,width:room.width,height:room.depth,fill:'var(--plan-paper, #edf4f4)',stroke:'var(--plan-ink, #263747)','stroke-width':2,'vector-effect':'non-scaling-stroke' }));
   plan.append(svg('rect',{ x:0,y:0,width:room.width,height:room.depth,fill:'url(#room-grid)' }));
+  const labelStyle={'text-anchor':'middle','font-size':8,'font-weight':600,fill:'#47665d'};
+  const horizontal=svg('text',{x:room.width/2,y:-4,...labelStyle});
+  const vertical=svg('text',{transform:`translate(-4 ${room.depth/2}) rotate(-90)`,...labelStyle});
+  horizontal.textContent=room.width+' cm'; vertical.textContent=room.depth+' cm';
+  plan.append(horizontal,vertical);
   room.items.forEach((item, i) => {
     const {width, depth} = footprint(item);
     const group = svg('g', { 'data-piece':item.id, class:item.id === selected ? 'plan-piece is-selected' : 'plan-piece' });
     const warning = bad.has(item.id);
     group.append(svg('rect',{ x:item.x,y:item.z,width,height:depth,rx:Math.min(6,width/8,depth/8),
-      fill:warning ? '#f2b9af' : item.id === selected ? '#f7dcaa' : ['#a2cfcd','#aac2df','#b7c8a6'][i%3]!,
+      fill:warning ? '#f2b9af' : item.id === selected ? '#f7dcaa' : ['#a2c9b7','#bccce1','#c4c9a6'][i%3]!,
       stroke:warning ? '#963d34' : '#354f59','stroke-width':item.id===selected ? 2.5 : 1.5,'vector-effect':'non-scaling-stroke' }));
     const front = [
       [item.x + width*.33, item.z + depth*.87, item.x + width*.67, item.z + depth*.87],
@@ -260,7 +269,7 @@ window.addEventListener('pointercancel',event=>{
   if(drag?.pointer===event.pointerId)clearDrag(drag);
 });
 root.addEventListener('lostpointercapture',event=>{
-  if(drag?.pointer===event.pointerId)clearDrag(drag);
+  if(event.target===root && drag?.pointer===event.pointerId)clearDrag(drag);
 });
 window.addEventListener('keydown',event=>{
   if(event.key==='Escape' && drag)clearDrag(drag);
@@ -294,6 +303,8 @@ function refresh() {
     li.append(button,size); return li;
   }));
   itemForm.hidden=!item;
+  element<HTMLButtonElement>('rotate-piece').disabled=!item;
+  element('piece-angle').hidden=!item;
   if(item) {
     input('piece-name').value=item.name;
     for(const field of ['width','depth','height','x','z'] as const) input('piece-'+field).value=String(item[field]);
@@ -369,7 +380,7 @@ function setMode(is3d:boolean) {
   placeButton.hidden=is3d;
   planButton.setAttribute('aria-pressed',String(!is3d));
   perspectiveButton.setAttribute('aria-pressed',String(is3d));
-  caption.textContent=is3d?'Drag to orbit, scroll to zoom, or choose a camera view. Select pieces in the furniture list.':defaultCaption;
+  caption.textContent=is3d?'Drag furniture to move it. Drag empty space to orbit, or scroll to zoom.':defaultCaption;
   if(is3d)preview?.resize();
   refresh();
 }
@@ -380,7 +391,15 @@ perspectiveButton.addEventListener('click',async()=>{
     if(!preview) {
       const module = await import('./room-3d');
       if(request!==viewRequest)return;
-      preview=module.createRoomPreview(perspectiveHost);
+      preview=module.createRoomPreview(perspectiveHost,{
+        select:id=>select(id),
+        move:(id,x,z)=>{
+          const item=room.items.find(piece=>piece.id===id);
+          if(!item)return;
+          item.x=x; item.z=z;
+          save(); select(id);
+        },
+      });
       new ResizeObserver(()=>preview?.resize()).observe(perspectiveHost);
       const syncPreset=()=> {
         for(const b of cameraViews.querySelectorAll<HTMLButtonElement>('[data-camera]'))

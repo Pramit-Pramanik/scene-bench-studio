@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { Easing, Tween } from '@tweenjs/tween.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Room } from './room-model';
-import { footprint } from './room-model';
+import { footprint, snapOffset } from './room-model';
 import { makeFurniture } from './room-furniture';
 
 type RoomView = 'isometric' | 'top' | 'front' | 'focus';
 
 const metres = (centimetres: number) => centimetres / 100;
 
-export function createRoomPreview(host: HTMLDivElement) {
+export function createRoomPreview(host: HTMLDivElement, actions:{select(id:string):void;move(id:string,x:number,z:number):void}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setClearColor(0x162334);
   renderer.shadowMap.enabled = true;
@@ -45,6 +45,11 @@ export function createRoomPreview(host: HTMLDivElement) {
   let currentSelection: string | null = null;
   let activeTween: Tween<{ progress: number }> | null = null;
   let frame: number | null = null;
+  const ray = new THREE.Raycaster();
+  const ground = new THREE.Plane(new THREE.Vector3(0,1,0),0);
+  const pieces = new Map<string,{body:THREE.Group;outline?:THREE.BoxHelper}>();
+  const canvas = renderer.domElement;
+  let moving: {pointer:number;id:string;x:number;y:number;anchor:THREE.Vector3;start:THREE.Vector3;active:boolean} | null = null;
 
   function render() {
     if (currentBounds) renderer.render(scene, camera);
@@ -167,6 +172,8 @@ export function createRoomPreview(host: HTMLDivElement) {
   }
 
   function update(room: Room, selected: string | null, issueIds: ReadonlySet<string>) {
+    if (moving) finish(undefined,false);
+    pieces.clear();
     currentRoom = room;
     currentSelection = selected;
     const bounds = room.width + 'x' + room.depth;
@@ -193,13 +200,75 @@ export function createRoomPreview(host: HTMLDivElement) {
       if (isSelected || conflict) {
         const outline = new THREE.BoxHelper(body, conflict ? 0xe44b46 : 0xffce75);
         furniture.add(outline);
-      }
+        pieces.set(item.id,{body,outline});
+      } else pieces.set(item.id,{body});
     }
 
     currentBounds = bounds;
     if (boundsChanged) placeCamera('isometric', false);
     render();
   }
+
+  function aim(event:PointerEvent) {
+    const box=canvas.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(2*(event.clientX-box.left)/box.width-1,1-2*(event.clientY-box.top)/box.height),camera);
+    return ray.ray.intersectPlane(ground,new THREE.Vector3());
+  }
+  function start(event:PointerEvent) {
+    if (event.button!==0 || !event.isPrimary || moving) return;
+    const anchor=aim(event);
+    if (!anchor) return;
+    const hit=ray.intersectObjects(Array.from(pieces.values(),part=>part.body),true)[0];
+    if (!hit) return;
+    let object=hit.object;
+    while (object.parent && object.parent!==furniture) object=object.parent;
+    const entry=Array.from(pieces.entries()).find(([,p])=>p.body===object);
+    if (!entry) return;
+    event.stopImmediatePropagation();
+    cancelTransition();
+    canvas.setPointerCapture(event.pointerId);
+    moving={pointer:event.pointerId,id:entry[0],x:event.clientX,y:event.clientY,anchor,start:entry[1].body.position.clone(),active:false};
+  }
+  function move(event:PointerEvent) {
+    const drag=moving, piece=drag&&pieces.get(drag.id), item=drag&&currentRoom?.items.find(it=>it.id===drag.id);
+    if (!drag || event.pointerId!==drag.pointer || !piece || !item) return;
+    if (!drag.active && Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<5) return;
+    const landing=aim(event);
+    if (!landing) return;
+    drag.active=true;
+    const x=snapOffset(item.x+(landing.x-drag.anchor.x)*100);
+    const z=snapOffset(item.z+(landing.z-drag.anchor.z)*100);
+    piece.body.position.copy(drag.start).add(new THREE.Vector3(metres(x-item.x),0,metres(z-item.z)));
+    piece.outline?.update();
+    render();
+  }
+  function finish(event:PointerEvent|undefined,commit:boolean) {
+    const drag=moving;
+    if (!drag || (event && event.pointerId!==drag.pointer)) return;
+    const piece=pieces.get(drag.id), item=currentRoom?.items.find(it=>it.id===drag.id);
+    moving=null;
+    if (canvas.hasPointerCapture(drag.pointer)) canvas.releasePointerCapture(drag.pointer);
+    if (!piece || !item) return;
+    if (commit && drag.active) {
+      actions.move(item.id,Math.round(item.x+(piece.body.position.x-drag.start.x)*100),
+        Math.round(item.z+(piece.body.position.z-drag.start.z)*100));
+    } else if (commit) actions.select(item.id);
+    else {
+      piece.body.position.copy(drag.start);
+      piece.outline?.update();
+      render();
+    }
+  }
+  const up=(event:PointerEvent)=>{
+    const box=canvas.getBoundingClientRect();
+    finish(event,event.clientX>=box.left && event.clientX<=box.right && event.clientY>=box.top && event.clientY<=box.bottom);
+  };
+  const cancel=(event:PointerEvent)=>finish(event,false);
+  canvas.addEventListener('pointerdown',start,true);
+  canvas.addEventListener('pointermove',move);
+  canvas.addEventListener('pointerup',up);
+  canvas.addEventListener('pointercancel',cancel);
+  canvas.addEventListener('lostpointercapture',cancel);
 
   controls.addEventListener('change', render);
   controls.addEventListener('start', cameraStart);
@@ -213,6 +282,12 @@ export function createRoomPreview(host: HTMLDivElement) {
       cancelTransition();
       controls.removeEventListener('start', cameraStart);
       controls.removeEventListener('change', render);
+      finish(undefined,false);
+      canvas.removeEventListener('pointerdown',start,true);
+      canvas.removeEventListener('pointermove',move);
+      canvas.removeEventListener('pointerup',up);
+      canvas.removeEventListener('pointercancel',cancel);
+      canvas.removeEventListener('lostpointercapture',cancel);
       controls.dispose();
       clear(floor);
       clear(furniture);

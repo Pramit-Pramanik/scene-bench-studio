@@ -25,9 +25,49 @@ test('drag a plan object or a catalogue item, then reload the measured placement
   await expect(page.getByRole('button',{name:'Desk 2',exact:true})).toHaveAttribute('aria-pressed','true');
   await expect(page.getByLabel('Left offset (cm)')).toHaveValue('190');
   await expect(page.getByLabel('Top offset (cm)')).toHaveValue('210');
+  await page.mouse.move(button!.x+button!.width/2,button!.y+button!.height/2);
+  await page.mouse.down();
+  await page.mouse.move(drop.x,drop.y,{steps:4});
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(page.getByRole('button',{name:'Desk 3',exact:true})).toHaveCount(0);
+
   await page.reload();
   await page.getByRole('button',{name:'Desk 2',exact:true}).click();
   await expect(page.getByLabel('Top offset (cm)')).toHaveValue('210');
+});
+
+for (const viewport of [{width:1366,height:650},{width:390,height:700},{width:844,height:390}]) {
+  test(`the workspace stays inside ${viewport.width} × ${viewport.height}`,async({page})=>{
+    await page.setViewportSize(viewport);
+    await page.goto('/?view=room');
+    const noPageScroll=()=>page.evaluate(()=>({
+      width:document.documentElement.scrollWidth,
+      height:document.documentElement.scrollHeight
+    }));
+    await expect(page.locator('#room-plan svg')).toBeInViewport();
+    await expect.poll(noPageScroll).toEqual(viewport);
+    await page.getByRole('button',{name:'Chair',exact:true}).click();
+    await page.getByRole('button',{name:'Rotate 90°'}).click();
+    await expect.poll(noPageScroll).toEqual(viewport);
+  });
+}
+
+test('touch can drag a piece without scrolling the page',async({browser,baseURL})=>{
+  const context=await browser.newContext({baseURL,hasTouch:true,isMobile:true,viewport:{width:390,height:700}});
+  try {
+    const page=await context.newPage();
+    await page.goto('/?view=room');
+    await expect(page.locator('#room-plan svg')).toBeVisible();
+    const client=await context.newCDPSession(page);
+    const start=await planPoint(page,240,120), end=await planPoint(page,255,150);
+    await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[start]});
+    await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[end]});
+    await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await expect(page.getByLabel('Left offset (cm)')).toHaveValue('245');
+    await expect(page.getByLabel('Top offset (cm)')).toHaveValue('135');
+    expect(await page.evaluate(()=>window.scrollY)).toBe(0);
+  } finally { await context.close(); }
 });
 
 test('the planner flags overlap, outside furniture and preserves the layout on reload',async({page})=>{

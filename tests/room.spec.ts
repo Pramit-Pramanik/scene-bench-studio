@@ -1,5 +1,10 @@
 import {expect,test,type Page} from '@playwright/test';
 
+const savedRoom=(page:Page)=>page.evaluate(()=>{
+  const value=localStorage.getItem('scene-bench-room-v1');
+  return value ? JSON.parse(value) as {width:number;floorFinish?:string;items:{name:string;turns:number;z:number}[]} : null;
+});
+
 const planPoint=(page:Page,x:number,z:number)=>page.locator('#room-plan svg').evaluate((node,point)=>{
   const p=new DOMPoint(...point).matrixTransform((node as SVGSVGElement).getScreenCTM()!);
   return {x:p.x,y:p.y};
@@ -31,6 +36,7 @@ test('drag a plan object or a catalogue item, then reload the measured placement
   await page.keyboard.press('Escape');
   await page.mouse.up();
   await expect(page.getByRole('button',{name:'Desk 3',exact:true})).toHaveCount(0);
+  await expect.poll(async()=>(await savedRoom(page))?.items.find(item=>item.name==='Desk 2')?.z).toBe(210);
 
   await page.reload();
   await page.getByRole('button',{name:'Desk 2',exact:true}).click();
@@ -105,10 +111,7 @@ test('a custom piece keeps its shape, dimensions, finish, and rotation after rel
   const piece=page.getByRole('button',{name:'Hall cabinet',exact:true});
   await expect(piece.locator('..')).toContainText(/83\s*[x×]\s*131 cm/);
   await page.getByRole('button',{name:'Rotate 90°'}).click();
-  await expect.poll(()=>page.evaluate(()=>{
-    const raw=localStorage.getItem('scene-bench-room-v1');
-    return raw ? JSON.parse(raw).items.find((item:{name:string})=>item.name==='Hall cabinet')?.turns : undefined;
-  })).toBe(1);
+  await expect.poll(async()=>(await savedRoom(page))?.items.find(item=>item.name==='Hall cabinet')?.turns).toBe(1);
   await page.reload();
   await piece.click();
   await expect(piece.locator('..')).toContainText(/131\s*[x×]\s*83 cm/);
@@ -147,6 +150,7 @@ test('doors and windows can be positioned, edited, and saved without losing a la
   await page.getByLabel('Room depth (cm)').fill('110');
   await page.getByRole('button',{name:'Update room'}).click();
   await expect(page.locator('#dimensions-status')).toContainText('before shortening');
+  await expect.poll(async()=>(await savedRoom(page))?.floorFinish).toBe('tile');
   await page.reload();
   await expect(page.getByLabel('Room depth (cm)')).toHaveValue('290');
   await open.click();
@@ -206,6 +210,7 @@ test('the planner flags overlap, outside furniture and preserves the layout on r
   await page.getByLabel('Room width (cm)').fill('300');
   await page.getByRole('button',{name:'Update room'}).click();
   await expect(page.locator('#fit-details')).toContainText('Desk extends outside the room.');
+  await expect.poll(async()=>(await savedRoom(page))?.width).toBe(300);
   await page.reload();
   await expect(page.getByLabel('Room width (cm)')).toHaveValue('300');
   await expect(page.locator('#fit-details')).toContainText('Bed overlaps Chair.');

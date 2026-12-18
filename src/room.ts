@@ -1,7 +1,11 @@
 import './style.css';
 import './room.css';
 import type { createRoomPreview } from './room-3d';
-import { footprint, initialRoom, isRoomFinish, isRoomKind, makeItem, parseRoom, roomFinishes, roomIssues, roomKind, snapOffset, type Room, type RoomItem, type RoomKind } from './room-model';
+import { footprint, initialRoom, isRoomFinish, isRoomKind, makeItem, openingError, parseRoom, roomFinishes, roomFloors, roomIssues, roomKind, snapOffset, type Room, type RoomItem, type RoomKind } from './room-model';
+
+import { doorConflicts, measuredGaps } from './room-clearance';
+import { drawRoomGaps, drawRoomShell } from './room-structure-2d';
+import { bindRoomStructure, structureMarkup } from './room-structure-ui';
 
 document.title = 'Room Planner | Scene Bench';
 const root = document.createElement('main');
@@ -49,19 +53,29 @@ root.innerHTML = `
       </div>
       <p class="room-caption" id="view-caption">Drag furniture on the plan or drag a new piece from the catalogue. Placement snaps to 5 cm.</p>
       <div class="fit-panel">
-        <p id="fit-status" role="status"></p>
+        <div class="fit-head"><p id="fit-status" role="status"></p>
+          <button type="button" id="show-gaps" aria-pressed="false">Check gaps</button>
+        </div>
         <ul id="fit-details"></ul>
-        <p class="fine">Checks footprints only. It does not measure door swing, walkways, or accessibility clearances.</p>
+        <div id="gap-controls" class="gap-controls" hidden>
+          <label for="gap-target">Target gap (cm)</label>
+          <input id="gap-target" type="number" min="40" max="150" step="1" value="75">
+          <p id="gap-summary" class="fine" role="status"></p>
+        </div>
+        <p class="fine">Planning estimates only. These checks do not certify accessibility or clear routes.</p>
       </div>
     </section>
     <section class="room-panel" aria-label="Room and furniture inspector">
       <form id="dimensions">
         <h2>Room measurements</h2>
+        <output id="floor-area" class="floor-area" aria-label="Interior floor area"></output>
         <div class="room-fields">
           <label>Room width (cm)<input id="room-width" type="number" min="100" max="1200" step="1" required></label>
           <label>Room depth (cm)<input id="room-depth" type="number" min="100" max="1200" step="1" required></label>
         </div>
-        <button type="submit">Update room</button>
+        <div class="room-actions"><button type="submit">Update room</button>
+          <button type="button" id="open-structure">Walls &amp; openings</button></div>
+        <p id="dimensions-status" class="fine" role="status"></p>
       </form>
       <section class="furniture-panel" aria-labelledby="furniture-heading">
         <h2 id="furniture-heading">In this room</h2>
@@ -110,6 +124,7 @@ root.innerHTML = `
       </div>
     </form>
   </dialog>
+  ${structureMarkup}
 `;
 document.body.append(root);
 
@@ -170,6 +185,8 @@ function readRoom(): Room {
 let room = readRoom();
 let selected = room.items[0]?.id ?? null;
 let placing = false;
+let checkingGaps = false;
+let gapTarget = 75;
 const selectedItem = () => room.items.find(entry => entry.id === selected);
 
 const ns = 'http://www.w3.org/2000/svg';
@@ -179,23 +196,25 @@ function svg<T extends keyof SVGElementTagNameMap>(tag: T, attrs: Record<string,
   return node;
 }
 
-function draw(bad: ReadonlySet<string>) {
+function draw(bad: ReadonlySet<string>, blockedDoors:ReadonlySet<string>, gaps:ReturnType<typeof measuredGaps>) {
   const minX = Math.min(0, ...room.items.map(it => it.x)) - 14;
   const minZ = Math.min(0, ...room.items.map(it => it.z)) - 14;
   const maxX = Math.max(room.width, ...room.items.map(it => it.x + footprint(it).width)) + 14;
   const maxZ = Math.max(room.depth, ...room.items.map(it => it.z + footprint(it).depth)) + 14;
   const plan = svg('svg', { viewBox: [minX,minZ,maxX-minX,maxZ-minZ].join(' '),
     role: 'img', 'aria-label': 'Room footprint diagram in centimetres; details are in the furniture list.' });
-  const grid = svg('pattern', { id:'room-grid', width:25, height:25, patternUnits:'userSpaceOnUse' });
-  grid.append(svg('path',{ d:'M25 0H0V25',fill:'none',stroke:'var(--plan-grid, #9fbdc7)',opacity:.40,'stroke-width':.75 }));
+  const spacing=room.floorFinish==='tile'?40:25;
+  const grid = svg('pattern', { id:'room-grid', width:spacing, height:spacing, patternUnits:'userSpaceOnUse' });
+  grid.append(svg('path',{ d:`M${spacing} 0H0V${spacing}`,fill:'none',stroke:'var(--plan-grid, #9fbdc7)',opacity:.40,'stroke-width':.75 }));
   const defs = svg('defs',{}); defs.append(grid); plan.append(defs);
-  plan.append(svg('rect',{ x:0,y:0,width:room.width,height:room.depth,fill:'var(--plan-paper, #edf4f4)',stroke:'var(--plan-ink, #263747)','stroke-width':2,'vector-effect':'non-scaling-stroke' }));
+  plan.append(svg('rect',{ x:0,y:0,width:room.width,height:room.depth,fill:'var(--floor-plan)' }));
   plan.append(svg('rect',{ x:0,y:0,width:room.width,height:room.depth,fill:'url(#room-grid)' }));
   const labelStyle={'text-anchor':'middle','font-size':8,'font-weight':700,fill:'var(--plan-label)'};
   const horizontal=svg('text',{x:room.width/2,y:-4,...labelStyle});
   const vertical=svg('text',{transform:`translate(-4 ${room.depth/2}) rotate(-90)`,...labelStyle});
   horizontal.textContent=room.width+' cm'; vertical.textContent=room.depth+' cm';
   plan.append(horizontal,vertical);
+  drawRoomShell(plan,room,blockedDoors);
   const shapes={bed:'#e7be93',desk:'#cea284',chair:'#bfbd9d',sofa:'#dd9f89',cabinet:'#d4b59c',block:'#e6ce9f'};
   room.items.forEach(item => {
     const {width, depth} = footprint(item);
@@ -218,6 +237,7 @@ function draw(bad: ReadonlySet<string>) {
     t.textContent = item.name;
     group.append(t); plan.append(group);
   });
+  if (checkingGaps)drawRoomGaps(plan,gaps,gapTarget);
   plan.addEventListener('click', event => {
     if (placing) {
       const item = selectedItem();
@@ -329,11 +349,26 @@ window.addEventListener('keydown',event=>{
 
 function refresh() {
   const item = selectedItem();
+  const floor=roomFloors[room.floorFinish??'oak'];
+  element('floor-area').textContent=(room.width*room.depth/10000).toFixed(2)+' m² interior floor area';
+  root.style.setProperty('--floor-light',floor.plan);
+  root.style.setProperty('--floor-dark',floor.night);
   const issues = roomIssues(room);
-  const bad = new Set([...issues.outside,...issues.overlaps.flat()]);
+  const conflicts=doorConflicts(room);
+  const blockedDoors=new Set(conflicts.map(conflict=>conflict.door.id));
+  const bad = new Set([...issues.outside,...issues.overlaps.flat(),...conflicts.map(conflict=>conflict.item.id)]);
+  const gaps=checkingGaps && item ? measuredGaps(room,item.id).sort((a,b)=>a.width-b.width) : [];
+  const narrow=gaps.filter(gap=>gap.width<gapTarget);
+  element('gap-summary').textContent = !item?'Select furniture to measure its nearest gaps.':
+    !gaps.length?'No positive facing gap found for '+item.name+'.':
+    narrow.length ? `${item.name}: ${narrow.map(gap=>gap.label+' '+gap.width+' cm').join(' · ')}. Below ${gapTarget} cm.` :
+    `${item.name}: smallest measured gap ${gaps[0]!.width} cm.`;
+  element('gap-controls').hidden=!checkingGaps;
+  element('show-gaps').setAttribute('aria-pressed',String(checkingGaps));
   const names = new Map(room.items.map(o=>[o.id,o.name]));
   const warnings = [...issues.outside.map(id=>names.get(id)+' extends outside the room.'),
-    ...issues.overlaps.map(([a,b])=>names.get(a)+' overlaps '+names.get(b)+'.')];
+    ...issues.overlaps.map(([a,b])=>names.get(a)+' overlaps '+names.get(b)+'.'),
+    ...conflicts.map(({door,item})=>item.name+' blocks the '+door.wall+' door swing (at '+door.offset+' cm).')];
   fitStatus.textContent = warnings.length ? warnings.length + (warnings.length===1?' fit issue':' fit issues') :
     room.items.length ? 'All furniture footprints fit.' : 'Add furniture to check the layout.';
   fitStatus.classList.toggle('warning',warnings.length>0);
@@ -341,7 +376,7 @@ function refresh() {
     const row=document.createElement('li'); row.textContent=text; return row;
   }));
   if (warnings.length>8) {
-    const extra=document.createElement('li'); extra.textContent='Plus '+(warnings.length-8)+' more overlaps.'; details.append(extra);
+    const extra=document.createElement('li'); extra.textContent='Plus '+(warnings.length-8)+' more issues.'; details.append(extra);
   }
   furnitureList.replaceChildren(...room.items.map(o=>{
     const li=document.createElement('li'), button=document.createElement('button');
@@ -369,7 +404,7 @@ function refresh() {
   if(showing3d && preview) {
     preview.update(room,selected,bad);
     for(const button of cameraViews.querySelectorAll<HTMLButtonElement>('[data-camera="focus"]')) button.disabled=!item;
-  } else draw(bad);
+  } else draw(bad,blockedDoors,gaps);
 }
 
 function select(id:string, focus=false) {
@@ -390,9 +425,24 @@ input('room-width').value=String(room.width);
 input('room-depth').value=String(room.depth);
 element<HTMLFormElement>('dimensions').addEventListener('submit', event=>{
   event.preventDefault();
-  room.width=input('room-width').valueAsNumber;
-  room.depth=input('room-depth').valueAsNumber;
+  const dimensions={width:input('room-width').valueAsNumber,depth:input('room-depth').valueAsNumber};
+  const openings=room.openings??[];
+  if(openings.some(entry=>openingError(dimensions,openings,entry))) {
+    element('dimensions-status').textContent='Move or resize the openings before shortening their walls.';
+    return;
+  }
+  element('dimensions-status').textContent='';
+  Object.assign(room,dimensions);
   save(); refresh();
+});
+bindRoomStructure(root,room,()=>{save(); refresh();});
+const showGaps=element<HTMLButtonElement>('show-gaps');
+showGaps.addEventListener('click',()=>{checkingGaps=!checkingGaps;refresh();});
+input('gap-target').addEventListener('input',()=>{
+  if(input('gap-target').validity.valid && Number.isFinite(input('gap-target').valueAsNumber)) {
+    gapTarget=input('gap-target').valueAsNumber;
+    refresh();
+  }
 });
 element<HTMLDivElement>('add-furniture').addEventListener('click',event=>{
   const kind=event.target instanceof Element ? event.target.closest('button')?.getAttribute('data-kind') : null;
@@ -472,6 +522,8 @@ function setMode(is3d:boolean) {
   perspectiveHost.hidden=!is3d;
   cameraViews.hidden=!is3d;
   placeButton.hidden=is3d;
+  showGaps.hidden=is3d;
+  if(is3d)checkingGaps=false;
   planButton.setAttribute('aria-pressed',String(!is3d));
   perspectiveButton.setAttribute('aria-pressed',String(is3d));
   caption.textContent=is3d?'Drag furniture to move it. Drag empty space to orbit, or scroll to zoom.':defaultCaption;

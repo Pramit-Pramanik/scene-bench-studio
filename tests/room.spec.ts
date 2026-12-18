@@ -115,6 +115,61 @@ test('a custom piece keeps its shape, dimensions, finish, and rotation after rel
   await expect(page.locator('#room-perspective canvas')).toBeVisible();
 });
 
+test('doors and windows can be positioned, edited, and saved without losing a layout',async({page})=>{
+  await page.goto('/?view=room');
+  const open=page.getByRole('button',{name:'Walls & openings'});
+  const dialog=page.getByRole('dialog',{name:'Walls & openings'});
+  const add=dialog.getByRole('button',{name:'Add opening'});
+  await open.click();
+  await dialog.getByLabel('Offset (cm)',{exact:true}).fill('15');
+  await add.click();
+  await expect(dialog.locator('#structure-status')).toHaveText('Door added.');
+  await dialog.getByLabel('Kind',{exact:true}).selectOption('window');
+  await dialog.getByLabel('Offset (cm)',{exact:true}).fill('35');
+  await add.click();
+  await expect(dialog.locator('#structure-status')).toContainText('overlaps another');
+  await dialog.getByLabel('Wall',{exact:true}).selectOption('east');
+  await dialog.getByLabel('Opening width (cm)').fill('100');
+  await add.click();
+  await expect(dialog.locator('#structure-status')).toHaveText('Window added.');
+  await dialog.getByLabel('Floor finish').selectOption('tile');
+  await dialog.getByLabel('Wall paint').selectOption('sage');
+  await dialog.getByLabel('Wall height (cm)').fill('270');
+  await dialog.getByRole('button',{name:'Apply finishes'}).click();
+  await dialog.getByRole('button',{name:'Done'}).click();
+  await expect(page.locator('#room-plan [data-opening="opening-1"]')).toHaveAttribute('data-kind','door');
+  await expect(page.locator('#room-plan [data-opening="opening-2"]')).toHaveAttribute('data-kind','window');
+  await expect(page.locator('#fit-details')).toContainText('Bed blocks the north door swing');
+  await page.getByLabel('Room depth (cm)').fill('110');
+  await page.getByRole('button',{name:'Update room'}).click();
+  await expect(page.locator('#dimensions-status')).toContainText('before shortening');
+  await page.reload();
+  await expect(page.getByLabel('Room depth (cm)')).toHaveValue('290');
+  await open.click();
+  await expect(dialog.getByLabel('Floor finish')).toHaveValue('tile');
+  await expect(dialog.getByLabel('Wall paint')).toHaveValue('sage');
+  await expect(dialog.getByLabel('Wall height (cm)')).toHaveValue('270');
+  await dialog.getByRole('button',{name:'Edit Door'}).click();
+  await dialog.getByLabel('Wall',{exact:true}).selectOption('south');
+  await dialog.getByLabel('Offset (cm)',{exact:true}).fill('220');
+  await dialog.getByRole('button',{name:'Update opening'}).click();
+  await dialog.getByRole('button',{name:'Done'}).click();
+  await expect(page.locator('#room-plan [data-opening="opening-1"]')).toHaveAttribute('data-wall','south');
+  await expect(page.locator('#fit-details')).not.toContainText('door swing');
+  await page.getByRole('button',{name:'3D perspective'}).click();
+  await expect(page.locator('#room-perspective canvas')).toBeVisible();
+});
+
+test('gap checks report measured space from selected furniture without altering its position',async({page})=>{
+  await page.goto('/?view=room');
+  await page.getByRole('button',{name:'Check gaps'}).click();
+  await expect(page.locator('#gap-summary')).toContainText('Desk 45 cm');
+  await expect(page.locator('.plan-gaps text')).toHaveCount(4);
+  await page.getByLabel('Target gap (cm)').fill('40');
+  await expect(page.locator('#gap-summary')).not.toContainText('Desk 45 cm');
+  await expect(page.getByLabel('Left offset (cm)')).toHaveValue('15');
+});
+
 test('the planner flags overlap, outside furniture and preserves the layout on reload',async({page})=>{
   await page.goto('/');
   await page.getByRole('link',{name:'Room planner',exact:true}).click();

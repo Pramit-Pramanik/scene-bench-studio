@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { Easing, Tween } from '@tweenjs/tween.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Room } from './room-model';
-import { footprint, snapOffset } from './room-model';
+import { footprint, roomFloors, snapOffset } from './room-model';
 import { makeFurniture } from './room-furniture';
+import { makeRoomStructure } from './room-structure-3d';
 
 type RoomView = 'isometric' | 'top' | 'front' | 'focus';
 
@@ -40,7 +41,11 @@ export function createRoomPreview(host: HTMLDivElement, actions:{select(id:strin
 
   const floor = new THREE.Group();
   const furniture = new THREE.Group();
-  scene.add(floor, furniture);
+  const walls = new THREE.Group();
+  scene.add(floor, walls, furniture);
+  let structure:ReturnType<typeof makeRoomStructure>|null=null;
+  let architectureKey='';
+  let floorKey='';
   let currentBounds: string | null = null;
   let currentRoom: Room | null = null;
   let currentSelection: string | null = null;
@@ -53,7 +58,10 @@ export function createRoomPreview(host: HTMLDivElement, actions:{select(id:strin
   let moving: {pointer:number;id:string;x:number;y:number;anchor:THREE.Vector3;start:THREE.Vector3;active:boolean} | null = null;
 
   function render() {
-    if (currentBounds) renderer.render(scene, camera);
+    if (currentBounds) {
+      structure?.showFrom(camera);
+      renderer.render(scene, camera);
+    }
   }
 
   function clear(group: THREE.Group) {
@@ -100,7 +108,7 @@ export function createRoomPreview(host: HTMLDivElement, actions:{select(id:strin
     const size = item ? footprint(item) : room;
     const width = metres(size.width);
     const depth = metres(size.depth);
-    const height = item ? metres(item.height) : Math.max(0.9, ...room.items.map(entry => metres(entry.height)));
+    const height = item ? metres(item.height) : Math.max(view==='top'?0.9:metres(room.wallHeight??250), ...room.items.map(entry => metres(entry.height)));
     const centre = item
       ? new THREE.Vector3(metres(item.x) + width / 2, height / 2, metres(item.z) + depth / 2)
       : new THREE.Vector3(width / 2, view === 'isometric' ? height * 0.32 : height / 2, depth / 2);
@@ -154,10 +162,11 @@ export function createRoomPreview(host: HTMLDivElement, actions:{select(id:strin
     frame = requestAnimationFrame(tick);
   }
 
-  function drawFloor(width: number, depth: number) {
+  function drawFloor(width: number, depth: number, finish: keyof typeof roomFloors) {
     clear(floor);
     const geometry = new THREE.BoxGeometry(width, 0.045, depth);
-    const base = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: darkTheme ? 0x756047 : 0xb99d77, roughness: 0.94 }));
+    const palette=roomFloors[finish];
+    const base = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: darkTheme ? palette.dark : palette.light, roughness: 0.94 }));
     base.position.set(width / 2, -0.0225, depth / 2);
     base.receiveShadow = true;
     const extent = Math.hypot(width, depth);
@@ -170,6 +179,13 @@ export function createRoomPreview(host: HTMLDivElement, actions:{select(id:strin
     const edge = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color: 0x997861 }));
     base.add(edge);
     floor.add(base);
+    const seams:number[]=[];
+    const step=finish==='tile'?.4:finish==='slate'?.6:.19;
+    for(let x=step;x<width-.01;x+=step)seams.push(x,.001,0,x,.001,depth);
+    if(finish!=='oak')for(let z=step;z<depth-.01;z+=step)seams.push(0,.001,z,width,.001,z);
+    const guides=new THREE.BufferGeometry();
+    guides.setAttribute('position',new THREE.Float32BufferAttribute(seams,3));
+    floor.add(new THREE.LineSegments(guides,new THREE.LineBasicMaterial({color:0x543d2f,transparent:true,opacity:.17})));
   }
 
   function update(room: Room, selected: string | null, issueIds: ReadonlySet<string>) {
@@ -181,7 +197,19 @@ export function createRoomPreview(host: HTMLDivElement, actions:{select(id:strin
     const width = metres(room.width);
     const depth = metres(room.depth);
     const boundsChanged = bounds !== currentBounds;
-    if (boundsChanged) drawFloor(width, depth);
+    const surface=room.floorFinish??'oak';
+    const newFloorKey=bounds+surface;
+    if (floorKey!==newFloorKey) {
+      floorKey=newFloorKey;
+      drawFloor(width,depth,surface);
+    }
+    const newArchitecture=JSON.stringify([bounds,room.wallHeight,room.wallFinish,room.openings]);
+    if(architectureKey!==newArchitecture) {
+      architectureKey=newArchitecture;
+      clear(walls);
+      structure=makeRoomStructure(room);
+      walls.add(structure.group);
+    }
 
     clear(furniture);
     for (const item of room.items) {
@@ -283,7 +311,7 @@ export function createRoomPreview(host: HTMLDivElement, actions:{select(id:strin
       renderer.setClearColor(dark ? 0x332722 : 0xe8d8c4);
       const base=floor.children[0];
       if(base instanceof THREE.Mesh && base.material instanceof THREE.MeshStandardMaterial)
-        base.material.color.set(dark ? 0x756047 : 0xb99d77);
+        base.material.color.set(roomFloors[currentRoom?.floorFinish??'oak'][dark?'dark':'light']);
       render();
     },
     setView(view: RoomView) { placeCamera(view, true); },
@@ -299,6 +327,7 @@ export function createRoomPreview(host: HTMLDivElement, actions:{select(id:strin
       canvas.removeEventListener('lostpointercapture',cancel);
       controls.dispose();
       clear(floor);
+      clear(walls);
       clear(furniture);
       renderer.dispose();
       renderer.domElement.remove();

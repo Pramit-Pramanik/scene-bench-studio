@@ -2,6 +2,7 @@ import { expect,test } from '@playwright/test';
 import { Box3, MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { createHash } from 'node:crypto';
 import { makeFurniture } from '../src/room-furniture';
+import { makeRoomStructure } from '../src/room-structure-3d';
 import { initialRoom, makeItem } from '../src/room-model';
 
 test('the generated furniture occupies the measured envelope',()=>{
@@ -17,6 +18,24 @@ test('the generated furniture occupies the measured envelope',()=>{
     expect(bounds.min.y).toBeCloseTo(0,3);
   }
 });
+test('3D walls cut away on the side facing the camera',()=>{
+  const layout={...initialRoom,wallHeight:270,openings:[
+    {id:'opening-1',kind:'window',wall:'north',offset:30,width:120,hinge:'start'} as const,
+  ]};
+  const {group,showFrom}=makeRoomStructure(layout);
+  const camera=new PerspectiveCamera();
+  camera.position.set(5,3,6);
+  showFrom(camera);
+  expect(group.getObjectByName('north wall')?.visible).toBe(true);
+  expect(group.getObjectByName('south wall')?.visible).toBe(false);
+  expect(group.getObjectByName('south cutaway')?.visible).toBe(true);
+  expect(new Box3().setFromObject(group.getObjectByName('north wall')!).max.y).toBeCloseTo(2.7,3);
+  camera.position.set(5,3,-4);
+  showFrom(camera);
+  expect(group.getObjectByName('south wall')?.visible).toBe(true);
+  expect(group.getObjectByName('north wall')?.visible).toBe(false);
+});
+
 const hash=(data:Buffer)=>createHash('sha256').update(data).digest('hex');
 test('camera presets and focus render distinct views; floor plan remains available',async({page})=>{
   await page.setViewportSize({width:1080,height:810});

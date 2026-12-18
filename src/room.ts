@@ -232,9 +232,9 @@ window.addEventListener('pointermove', event=>{
     if (gesture.addition) gesture.plan.append(gesture.visual);
   }
   const {x,z,inside}=dragPoint(event,gesture);
-  gesture.visual.toggleAttribute('visibility',false);
-  if (!inside) gesture.visual.setAttribute('visibility','hidden');
-  gesture.visual.setAttribute('transform',gesture.addition ? `translate(${x} ${z})` : `translate(${x-gesture.item.x} ${z-gesture.item.z})`);
+  if (!inside && gesture.addition) gesture.visual.setAttribute('visibility','hidden');
+  else gesture.visual.removeAttribute('visibility');
+  gesture.visual.setAttribute('transform',gesture.addition ? `translate(${x} ${z})` : inside ? `translate(${x-gesture.item.x} ${z-gesture.item.z})` : '');
 });
 function clearDrag(gesture:PlanDrag) {
   drag=null;
@@ -257,6 +257,9 @@ window.addEventListener('pointerup', event=>{
   }
 });
 window.addEventListener('pointercancel',event=>{
+  if(drag?.pointer===event.pointerId)clearDrag(drag);
+});
+root.addEventListener('lostpointercapture',event=>{
   if(drag?.pointer===event.pointerId)clearDrag(drag);
 });
 window.addEventListener('keydown',event=>{

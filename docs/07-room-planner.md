@@ -2,7 +2,9 @@
 
 Measure the room and furniture in whole centimetres. Open **Room planner** from the 3D modeller, enter the room measurements, then add a bed, desk or chair. Preset dimensions are starting points, not standard furniture sizes. Rename or resize each piece to match the one you're moving. The starter plan is a small bedroom plus study corner.
 
-**Left offset** and **Top offset** measure from the plan's upper-left corner. Turning a piece by 90° swaps its occupied width and depth while keeping that corner fixed. To place a piece with the cursor, select it, choose **Place selected**, and click the plan. This snaps to 5 cm; the numeric fields allow 1 cm increments. Your layout is saved in the browser you used.
+**Drag an item from the catalogue** to place it, or drag an existing piece to try a different spot. Clicking a catalogue button still adds its preset, and **Place selected** lets you choose a spot without dragging. Drop positions snap to 5 cm. The **Left offset** and **Top offset** fields measure from the plan's upper-left corner and allow exact 1 cm edits.
+
+**Rotate 90°** turns the selected piece clockwise every time you press it: 0°, 90°, 180°, 270°, then back to 0°. The short mark in the plan shows which way the piece faces. The top-left point of its footprint stays fixed. Your layout, including its rotation, is saved in this browser.
 
 The fit check works with rectangular footprints. Touching an edge is allowed, but shared interior area is flagged as overlap. Pieces outside the room get a separate warning. It does not check door swing, route width, irregular walls, stairs or accessibility.
 

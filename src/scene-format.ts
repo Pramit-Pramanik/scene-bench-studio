@@ -4,9 +4,10 @@ export interface SceneNodeSpec {
   kind: 'cube' | 'sphere' | 'group';
   position: [number, number, number];
   scale: number;
+  rotation?: [number, number, number, number];
   children?: SceneNodeSpec[];
 }
-export interface SceneDocument { version: 1; nodes: SceneNodeSpec[] }
+export interface SceneDocument { version: 2; nodes: SceneNodeSpec[] }
 
 const invalid = (message: string): never => { throw new Error(message); };
 const record = (value: unknown): Record<string, unknown> =>
@@ -22,7 +23,7 @@ export function decodeScene(text: string): SceneDocument {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { invalid('The scene file is not valid JSON.'); }
   const doc = record(raw);
-  if (doc.version !== 1) invalid('Unsupported scene version; expected version 1.');
+  if (doc.version !== 1 && doc.version !== 2) invalid('Unsupported scene version; expected version 1 or 2.');
   const ids = new Set<string>();
   let count = 0;
   function nodes(input: unknown, depth: number, path: string): SceneNodeSpec[] {
@@ -35,7 +36,7 @@ export function decodeScene(text: string): SceneDocument {
       if (typeof item !== 'object' || item === null || Array.isArray(item)) {
         return invalid(loc + ' must be an object.');
       }
-      const {id, name, kind, position, scale, children} = record(item);
+      const {id, name, kind, position, scale, children, rotation} = record(item);
       if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) {
         return invalid(loc + ': ID must use 1–64 letters, numbers, underscores or hyphens.');
       }
@@ -54,6 +55,19 @@ export function decodeScene(text: string): SceneDocument {
         return invalid(loc + ': scale must be greater than zero and at most 10000.');
       }
       const result: SceneNodeSpec = {id, name, kind, position: [position[0], position[1], position[2]], scale};
+      if (doc.version === 2 && rotation !== undefined) {
+        if (!Array.isArray(rotation) || rotation.length !== 4 ||
+            !bounded(rotation[0], 1) || !bounded(rotation[1], 1) ||
+            !bounded(rotation[2], 1) || !bounded(rotation[3], 1)) {
+          return invalid(loc + ': rotation must be a quaternion with four finite components.');
+        }
+        const length = Math.hypot(rotation[0], rotation[1], rotation[2], rotation[3]);
+        if (Math.abs(length - 1) > 1e-6) {
+          return invalid(loc + ': rotation quaternion must have unit length.');
+        }
+        // Keep the original values for stable save/load; normalize when rendering.
+        result.rotation = [rotation[0], rotation[1], rotation[2], rotation[3]];
+      }
       if (children !== undefined) {
         if (kind !== 'group') invalid(loc + ': only groups can have children.');
         result.children = nodes(children, depth + 1, loc + '.children');
@@ -61,5 +75,5 @@ export function decodeScene(text: string): SceneDocument {
       return result;
     });
   }
-  return {version: 1, nodes: nodes(doc.nodes, 1, 'nodes')};
+  return {version: 2, nodes: nodes(doc.nodes, 1, 'nodes')};
 }

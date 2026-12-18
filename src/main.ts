@@ -3,7 +3,7 @@ import { Box3, BoxHelper, Color, PerspectiveCamera, Raycaster, WebGLRenderer } f
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createScene, shapeColors } from './scene';
 import { bindPicking, pickMesh } from './picking';
-import { addShape, checkedScene, groundNode, groupSiblings, initialScene, locate, ungroupNode, validateWorld } from './scene-model';
+import { addShape, checkedScene, degreesFromRotation, groundNode, groupSiblings, initialScene, locate, rotationFromDegrees, ungroupNode, validateWorld } from './scene-model';
 import { decodeScene, type SceneDocument, type SceneNodeSpec } from './scene-format';
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -23,6 +23,8 @@ const xInput = byId<HTMLInputElement>('position-x');
 const yInput = byId<HTMLInputElement>('position-y');
 const zInput = byId<HTMLInputElement>('position-z');
 const scaleInput = byId<HTMLInputElement>('scale');
+const rotationInputs = (['rotation-x','rotation-y','rotation-z'] as const).map(id => byId<HTMLInputElement>(id));
+const formatField = (n: number) => String(Number(n.toPrecision(12)));
 const addCube = byId<HTMLButtonElement>('add-cube');
 const addSphere = byId<HTMLButtonElement>('add-sphere');
 const groupButton = byId<HTMLButtonElement>('group');
@@ -114,10 +116,12 @@ function start() {
         scene.add(outline);
       }
       formTitle.textContent = 'Edit ' + node.name.toLowerCase();
-      xInput.value = String(node.position[0]);
-      yInput.value = String(node.position[1]);
-      zInput.value = String(node.position[2]);
-      scaleInput.value = String(node.scale);
+      xInput.value = formatField(node.position[0]);
+      yInput.value = formatField(node.position[1]);
+      zInput.value = formatField(node.position[2]);
+      scaleInput.value = formatField(node.scale);
+      const degrees = degreesFromRotation(node);
+      rotationInputs.forEach((input, i) => { input.value = formatField(degrees[i]!); });
     }
     syncActions();
     render();
@@ -200,8 +204,14 @@ function start() {
       const result = locate(draft.nodes, selected!);
       if (!result) throw new Error('Select a node first.');
       const { node, parent } = result;
-      node.position = [xInput.valueAsNumber, yInput.valueAsNumber, zInput.valueAsNumber];
-      node.scale = scaleInput.valueAsNumber;
+      node.position = [xInput, yInput, zInput].map((input, i) =>
+        input.value === formatField(node.position[i]!) ? node.position[i]! : input.valueAsNumber
+      ) as SceneNodeSpec['position'];
+      if (scaleInput.value !== formatField(node.scale)) node.scale = scaleInput.valueAsNumber;
+      const previous = degreesFromRotation(node);
+      if (rotationInputs.some((input, i) => input.value !== formatField(previous[i]!))) {
+        node.rotation = rotationFromDegrees(rotationInputs.map(input => input.valueAsNumber) as SceneNodeSpec['position']);
+      }
       const ground = event.submitter?.id === 'ground';
       if (ground) groundNode(node, parent);
       return { id: node.id, note: ground ? node.name + ' placed on the grid.' : node.name + ' updated.' };

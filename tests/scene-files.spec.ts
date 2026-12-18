@@ -5,7 +5,7 @@ import { validateWorld } from '../src/scene-model';
 
 test('scene format rejects malformed and unsafe cumulative transforms', () => {
   expect(() => decodeScene('not JSON')).toThrow('valid JSON');
-  expect(() => decodeScene(JSON.stringify({version:2,nodes:[]}))).toThrow('version');
+  expect(() => decodeScene(JSON.stringify({version:3,nodes:[]}))).toThrow('version');
   expect(() => decodeScene(' '.repeat(262145))).toThrow('256 KiB');
   const cube = { id:'same', name:'Cube', kind:'cube', position:[0,0,0], scale:1 };
   expect(() => decodeScene(JSON.stringify({version:1,nodes:[cube,cube]}))).toThrow('duplicate ID');

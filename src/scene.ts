@@ -39,6 +39,7 @@ export function createScene() {
       obj.userData.sceneId = spec.id;
       obj.position.set(...spec.position);
       obj.scale.setScalar(spec.scale);
+      if (spec.rotation) obj.quaternion.set(...spec.rotation).normalize();
       byId.set(spec.id, obj);
       return obj;
     };

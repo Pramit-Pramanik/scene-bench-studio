@@ -11,7 +11,7 @@
       <header class="mast">
         <div><h1>Scene Bench<span aria-hidden="true">.</span></h1>
         <p>Build with simple shapes, then arrange them on the stage.</p></div>
-        <p class="stage">04 <span>Scene files</span></p>
+        <p class="stage">05 <span>Rotation</span></p>
       </header>
 
       <section class="workbench" aria-labelledby="viewport-title">
@@ -50,6 +50,14 @@
                 <label>X <input type="number" id="position-x" min="-1000000" max="1000000" step="any" required></label>
                 <label>Y <input type="number" id="position-y" min="-1000000" max="1000000" step="any" required></label>
                 <label>Z <input type="number" id="position-z" min="-1000000" max="1000000" step="any" required></label>
+              </div>
+            </fieldset>
+            <fieldset class="rotation-fields">
+              <legend>Rotation in degrees</legend>
+              <div class="axes">
+                <label>Rot X <input type="number" id="rotation-x" min="-360" max="360" step="any" required></label>
+                <label>Rot Y <input type="number" id="rotation-y" min="-360" max="360" step="any" required></label>
+                <label>Rot Z <input type="number" id="rotation-z" min="-360" max="360" step="any" required></label>
               </div>
             </fieldset>
             <label class="scale-label">Uniform scale <input type="number" id="scale" min="0.000001" max="10000" step="any" required></label>

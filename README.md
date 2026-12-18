@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open the localhost address Vite prints. Drag across the view to orbit; scroll or pinch to zoom; **Reset camera** returns to the starting view. Click or tap a shape, or select it from the Scene list, to edit position and uniform scale. Read [01 · How the viewer works](docs/01-viewer.md) then [02 · Picking and editing](docs/02-editing.md) and [03 · Scene hierarchy](docs/03-grouping.md).
+Open the localhost address Vite prints. Drag across the view to orbit; scroll or pinch to zoom; **Reset camera** returns to the starting view. Click or tap a shape, or select it from the Scene list, to edit position and uniform scale. Check sibling rows to group them; use **Save JSON** and **Open scene** to move a layout between tabs. Read [01 · How the viewer works](docs/01-viewer.md) then [02 · Picking and editing](docs/02-editing.md), [03 · Scene hierarchy](docs/03-grouping.md), and [04 · Saving scenes](docs/04-scene-files.md).
 
 To verify a change:
 
@@ -35,7 +35,7 @@ The tests use the production build and check rendered camera changes, reset, vie
 | 3. Groups | Parent/child transforms and a scene tree | A parent moves its children without changing their local transforms. |
 | 4. Save and restore | An original extension: versioned JSON scene documents | Export a scene, import it into a clean tab, and recover names, positions, and hierarchy. Reject invalid files. |
 
-**Current milestone: 3, Groups.** Save/load is planned, not available yet. No mesh sculpting, CAD constraints, or public deployment in the initial scope.
+**Current milestone: 4, Save and restore.** The viewer, object editing, grouping, and JSON scene files are all implemented. No mesh sculpting, CAD constraints, or public deployment in the initial scope.
 
 ## Source of inspiration
 

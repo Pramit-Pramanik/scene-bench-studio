@@ -3,8 +3,8 @@ import { Box3, BoxHelper, Color, PerspectiveCamera, Raycaster, WebGLRenderer } f
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createScene, shapeColors } from './scene';
 import { bindPicking, pickMesh } from './picking';
-import { addShape, checkedScene, groundNode, groupSiblings, initialScene, locate, ungroupNode } from './scene-model';
-import type { SceneDocument, SceneNodeSpec } from './scene-format';
+import { addShape, checkedScene, groundNode, groupSiblings, initialScene, locate, ungroupNode, validateWorld } from './scene-model';
+import { decodeScene, type SceneDocument, type SceneNodeSpec } from './scene-format';
 
 function byId<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -27,6 +27,10 @@ const addCube = byId<HTMLButtonElement>('add-cube');
 const addSphere = byId<HTMLButtonElement>('add-sphere');
 const groupButton = byId<HTMLButtonElement>('group');
 const ungroupButton = byId<HTMLButtonElement>('ungroup');
+const openScene = byId<HTMLButtonElement>('open-scene');
+const saveScene = byId<HTMLButtonElement>('save-scene');
+const fileInput = byId<HTMLInputElement>('scene-file');
+const fileFeedback = byId<HTMLParagraphElement>('file-feedback');
 
 function showUnavailable(message: string) {
   viewport.dataset.state = 'unavailable';
@@ -37,7 +41,7 @@ function showUnavailable(message: string) {
   fallback.setAttribute('role', 'status');
   form.hidden = true;
   selectionStatus.hidden = true;
-  for (const b of [reset, addCube, addSphere, groupButton, ungroupButton]) b.disabled = true;
+  for (const b of [reset, addCube, addSphere, groupButton, ungroupButton, openScene, saveScene]) b.disabled = true;
   for (const input of objects.querySelectorAll('button, input')) input.setAttribute('disabled', '');
 }
 
@@ -80,6 +84,9 @@ function start() {
   };
 
   let documentState = structuredClone(initialScene);
+  let revision = 0;
+  let savedRevision = 0;
+  let importSequence = 0;
   let selected: string | null = null;
   let outline: BoxHelper | null = null;
   const checked = new Set<string>();
@@ -168,6 +175,7 @@ function start() {
       const draft = structuredClone(documentState);
       const outcome = operation(draft);
       replace(checkedScene(draft), outcome.id, outcome.note, topology);
+      revision++;
     } catch (error) {
       selectionStatus.textContent = error instanceof Error ? error.message : 'Could not edit the scene.';
     }
@@ -200,13 +208,57 @@ function start() {
     });
   });
 
+  const reportFile = (message: string) => {
+    fileFeedback.textContent = message;
+    fileFeedback.hidden = false;
+  };
+  openScene.addEventListener('click', () => fileInput.click());
+  saveScene.addEventListener('click', () => {
+    if (viewport.dataset.state !== 'ready') return;
+    const blob = new Blob([JSON.stringify(documentState, null, 2) + '\n'], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'scene-bench.scene.json';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
+    savedRevision = revision;
+    reportFile('Scene download started.');
+  });
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.item(0);
+    fileInput.value = '';
+    if (!file || viewport.dataset.state !== 'ready') return;
+    const ticket = ++importSequence;
+    try {
+      if (file.size > 262144) throw new Error('Scene JSON must be at most 256 KiB.');
+      const candidate = validateWorld(decodeScene(await file.text()));
+      if (ticket !== importSequence || viewport.dataset.state !== 'ready') return;
+      if (revision !== savedRevision && !window.confirm('Replace your unsaved scene changes?')) {
+        reportFile('Open cancelled. Your current scene is unchanged.');
+        return;
+      }
+      replace(candidate, null, 'Select a shape to edit it.', true);
+      controls.reset();
+      render();
+      savedRevision = ++revision;
+      reportFile('Scene opened: ' + file.name);
+    } catch (error) {
+      if (ticket === importSequence && viewport.dataset.state === 'ready') {
+        reportFile(error instanceof Error ? error.message : 'Could not open this scene file.');
+      }
+    }
+  });
+
   controls.addEventListener('change', render);
   reset.addEventListener('click', () => { controls.reset(); render(); });
   const observer = new ResizeObserver(resize);
   observer.observe(viewport);
 
   viewport.dataset.state = 'ready';
-  reset.disabled = addCube.disabled = addSphere.disabled = false;
+  reset.disabled = addCube.disabled = addSphere.disabled = openScene.disabled = saveScene.disabled = false;
   replace(documentState, null, 'Select a shape to edit it.', true);
   resize();
 

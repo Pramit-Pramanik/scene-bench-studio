@@ -11,15 +11,21 @@
       <header class="mast">
         <div><h1>Scene Bench<span aria-hidden="true">.</span></h1>
         <p>Build with simple shapes, then arrange them on the stage.</p></div>
-        <p class="stage">03 <span>Scene hierarchy</span></p>
+        <p class="stage">04 <span>Scene files</span></p>
       </header>
 
       <section class="workbench" aria-labelledby="viewport-title">
         <div class="viewport-panel">
           <div class="bar">
             <h2 id="viewport-title">Perspective</h2>
-            <button id="reset" type="button" disabled>Reset camera</button>
+            <div class="file-actions">
+              <button id="reset" type="button" disabled>Reset camera</button>
+              <button id="open-scene" type="button" disabled>Open scene</button>
+              <button id="save-scene" type="button" disabled>Save JSON</button>
+              <input id="scene-file" type="file" accept=".json,application/json" hidden>
+            </div>
           </div>
+          <p id="file-feedback" class="file-feedback" role="status" hidden></p>
           <div id="viewport" class="viewport" role="img" aria-label="Three-dimensional scene and ground grid." data-state="loading">
             <p id="fallback" class="fallback" hidden></p>
           </div>

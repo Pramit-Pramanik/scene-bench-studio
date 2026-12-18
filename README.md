@@ -2,6 +2,8 @@
 
 A small browser-based 3D modeller, built one concept at a time. The goal is to learn how a 2D screen shows and edits a 3D scene, not to recreate a full CAD package.
 
+**Try it:** [Room Planner](https://pramit-pramanik.github.io/scene-bench-studio/?view=room) · [3D modeller](https://pramit-pramanik.github.io/scene-bench-studio/)
+
 ## Start here
 
 Use Node.js 22.12 or newer (Node 24 recommended) and a browser with WebGL 2.

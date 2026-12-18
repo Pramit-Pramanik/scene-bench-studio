@@ -2,6 +2,29 @@
 
 A small browser-based 3D modeller, built one concept at a time. The goal is to learn how a 2D screen shows and edits a 3D scene, not to recreate a full CAD package.
 
+## Start here
+
+Use Node.js 22.12 or newer (Node 24 recommended) and a browser with WebGL 2.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the localhost address Vite prints. Drag across the view to orbit; scroll or pinch to zoom; **Reset camera** returns to the starting view. The cube and sphere are fixed for this milestone. Read [01 · How the viewer works](docs/01-viewer.md) alongside the code.
+
+To verify a change:
+
+```sh
+npm run build
+npx playwright install chromium
+npm test
+```
+
+The tests use the production build and check rendered camera changes, reset, viewport resize, and the no-WebGL state. Some Linux environments also need Chromium system dependencies; see [Playwright’s browser installation guide](https://playwright.dev/docs/browsers). An existing Chromium can be selected with `CHROMIUM_PATH`.
+
+![Scene Bench viewer with the cube and sphere on a perspective grid](docs/viewer.png)
+
 ## Milestones
 
 | Step | What it teaches | Acceptance check |
@@ -12,7 +35,7 @@ A small browser-based 3D modeller, built one concept at a time. The goal is to l
 | 3. Groups | Parent/child transforms and a scene tree | A parent moves its children without changing their local transforms. |
 | 4. Save and restore | An original extension: versioned JSON scene documents | Export a scene, import it into a clean tab, and recover names, positions, and hierarchy. Reject invalid files. |
 
-Only the current milestone should be expected to work. Later rows are plans, not advertised features. No mesh sculpting, CAD constraints, or public deployment in the initial scope.
+**Current milestone: 1, Viewer.** Picking, editing, grouping, and save/load are planned, not available yet. No mesh sculpting, CAD constraints, or public deployment in the initial scope.
 
 ## Source of inspiration
 

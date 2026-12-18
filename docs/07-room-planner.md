@@ -4,7 +4,7 @@ Measure the room and furniture in whole centimetres. Open **Room planner** from 
 
 **Drag an item from the catalogue** to place it, or drag an existing piece to try a different spot. Clicking a catalogue button still adds its preset, and **Place selected** lets you choose a spot without dragging. Drop positions snap to 5 cm. The **Left offset** and **Top offset** fields measure from the plan's upper-left corner and allow exact 1 cm edits.
 
-**Rotate 90°** turns the selected piece clockwise every time you press it: 0°, 90°, 180°, 270°, then back to 0°. The short mark in the plan shows which way the piece faces. The top-left point of its footprint stays fixed. Your layout, including its rotation, is saved in this browser.
+**Rotate 90°** turns the selected piece clockwise every time you press it: 0°, 90°, 180°, 270°, then back to 0°. The short mark in the plan shows which way the piece faces. The top-left point of its footprint stays fixed. Your layout, including its rotation, is saved in this browser. If another tab saves a newer layout, this tab keeps your draft but blocks it from overwriting the newer copy.
 
 The fit check uses rectangular furniture footprints. Touching an edge is allowed; overlapping or crossing the room boundary is flagged. Interior floor area is shown in square metres from the measured width and depth.
 
@@ -14,7 +14,7 @@ Open **Walls & openings**. The four perimeter walls follow the inside dimensions
 
 Doors use a 90° inward swing. If a furniture footprint intrudes into the swing, the plan highlights it and the fit panel names the obstruction. This doesn't model outward, sliding or folding doors. Windows use a fixed visual sill and do not contribute to the furniture fit check.
 
-Select a piece and choose **Check gaps** to compare its nearest facing spaces with a target you enter. Dashed marks show the distances, not a complete route through the room. Door and gap results are planning estimates, not a building-code or accessibility assessment. The room itself is still rectangular.
+Select a piece and choose **Check gaps** to compare its nearest facing spaces with a target you enter. Dashed marks show local distances, not a complete route through the room. A side blocked by overlapping furniture has no gap reading. Door and gap results are planning estimates, not a building-code or accessibility assessment. The room itself is still rectangular.
 
 The header switch changes between the **light clay-and-cream** and **dark espresso** themes. That preference is saved separately from the layout and does not reset the camera or change furniture measurements.
 

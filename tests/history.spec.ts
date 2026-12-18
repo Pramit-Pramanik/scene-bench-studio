@@ -50,6 +50,19 @@ test('undo restores an applied rotation and the save point; shortcuts do not ste
   await expect(page.locator('#history-feedback')).toHaveText('No unsaved edits');
 });
 
+test('leaving an unsaved modeller scene prompts before replacing it',async({page})=>{
+  await page.goto('/');
+  await page.getByRole('button',{name:'Add cube',exact:true}).click();
+  await expect(page.locator('#history-feedback')).toHaveText('Unsaved edits');
+  const prompt=page.waitForEvent('dialog').then(async dialog=>{
+    expect(dialog.type()).toBe('beforeunload');
+    await dialog.dismiss();
+  });
+  await page.getByRole('link',{name:'Room planner',exact:true}).click();
+  await prompt;
+  await expect(page.getByRole('button',{name:'Cube 2',exact:true})).toBeVisible();
+});
+
 test('malformed import and a no-op keep redo; opening another scene is undoable', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#viewport')).toHaveAttribute('data-state','ready');

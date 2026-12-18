@@ -170,6 +170,23 @@ test('gap checks report measured space from selected furniture without altering 
   await expect(page.getByLabel('Left offset (cm)')).toHaveValue('15');
 });
 
+test('a stale tab cannot overwrite another tab’s saved room',async({page,context})=>{
+  const other=await context.newPage();
+  await page.goto('/?view=room');
+  await other.goto('/?view=room');
+  await page.getByLabel('Name',{exact:true}).fill('Renamed bed');
+  await page.getByRole('button',{name:'Apply placement'}).click();
+  await expect(page.locator('#room-storage')).toHaveText('Saved in this browser.');
+  await other.getByRole('button',{name:'Desk',exact:true}).click();
+  await other.getByLabel('Name',{exact:true}).fill('Stale desk');
+  await other.getByRole('button',{name:'Apply placement'}).click();
+  await expect(other.locator('#room-storage')).toContainText('Your edits here were not saved');
+  await expect(other.getByLabel('Name',{exact:true})).toHaveValue('Stale desk');
+  await page.reload();
+  await expect(page.getByRole('button',{name:'Renamed bed',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Desk',exact:true})).toBeVisible();
+});
+
 test('the planner flags overlap, outside furniture and preserves the layout on reload',async({page})=>{
   await page.goto('/');
   await page.getByRole('link',{name:'Room planner',exact:true}).click();

@@ -100,10 +100,14 @@ function start() {
   const ray = new Raycaster();
   const snapshot = () => ({ doc: documentState, id: selected });
   const sameScene = (a: SceneDocument, b: SceneDocument) => JSON.stringify(a) === JSON.stringify(b);
+  const warnBeforeUnload = (event:BeforeUnloadEvent) => {event.preventDefault(); event.returnValue='';};
   const syncHistory = () => {
     undoButton.disabled = !history.canUndo;
     redoButton.disabled = !history.canRedo;
-    historyFeedback.textContent = savedDocument === documentState ? 'No unsaved edits' : 'Unsaved edits';
+    const dirty=savedDocument !== documentState;
+    historyFeedback.textContent = dirty ? 'Unsaved edits' : 'No unsaved edits';
+    if(dirty)window.addEventListener('beforeunload',warnBeforeUnload);
+    else window.removeEventListener('beforeunload',warnBeforeUnload);
   };
 
   const removeOutline = () => {

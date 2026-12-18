@@ -172,11 +172,19 @@ const input = (id: string) => element<HTMLInputElement>(id);
 const choice = (id:string) => element<HTMLSelectElement>(id);
 const customDialog = element<HTMLDialogElement>('custom-dialog');
 const KEY = 'scene-bench-room-v1';
+let savedRoomText:string|null=null;
+let canWriteRoom=true;
+const warnUnsavedRoom=(event:BeforeUnloadEvent)=>{event.preventDefault(); event.returnValue='';};
 function readRoom(): Room {
   try {
     const raw = localStorage.getItem(KEY);
-    const restored = raw ? parseRoom(raw) : null;
-    if (restored) return restored;
+    savedRoomText=raw;
+    if(raw!==null) {
+      const restored=parseRoom(raw);
+      if(restored)return restored;
+      canWriteRoom=false;
+      storage.textContent='Saved room could not be read. This sample is editable, but saving is disabled to protect the original.';
+    }
   } catch {
     storage.textContent = 'Browser storage is unavailable. Edits will not survive a refresh.';
   }
@@ -413,12 +421,28 @@ function select(id:string, focus=false) {
 }
 
 function save() {
-  try {
-    localStorage.setItem(KEY,JSON.stringify(room));
-    storage.textContent='Saved in this browser.';
-  } catch {
-    storage.textContent='Could not save in this browser. Keep this tab open to retain your edits.';
+  window.addEventListener('beforeunload',warnUnsavedRoom);
+  if(!canWriteRoom)return;
+  const next=JSON.stringify(room);
+  function write() {
+    try {
+      if(localStorage.getItem(KEY)!==savedRoomText) {
+        storage.textContent='A newer layout is saved in another tab. Your edits here were not saved. Copy any measurements you need before reloading.';
+        return;
+      }
+      localStorage.setItem(KEY,next);
+      savedRoomText=next;
+      if(next===JSON.stringify(room))window.removeEventListener('beforeunload',warnUnsavedRoom);
+      storage.textContent='Saved in this browser.';
+    } catch {
+      storage.textContent='Could not save in this browser. Keep this tab open to retain your edits.';
+    }
   }
+  if(navigator.locks) {
+    void navigator.locks.request(KEY,write).catch(()=>{
+      storage.textContent='Could not save in this browser. Keep this tab open to retain your edits.';
+    });
+  } else write();
 }
 
 input('room-width').value=String(room.width);

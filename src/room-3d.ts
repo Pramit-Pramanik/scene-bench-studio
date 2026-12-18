@@ -53,7 +53,7 @@ export function createRoomPreview(host: HTMLDivElement, actions:{select(id:strin
   let frame: number | null = null;
   const ray = new THREE.Raycaster();
   const ground = new THREE.Plane(new THREE.Vector3(0,1,0),0);
-  const pieces = new Map<string,{body:THREE.Group;outline?:THREE.BoxHelper}>();
+  const pieces = new Map<string,{body:THREE.Group;appearance:string;outline?:THREE.BoxHelper;outlineColor?:number}>();
   const canvas = renderer.domElement;
   let moving: {pointer:number;id:string;x:number;y:number;anchor:THREE.Vector3;start:THREE.Vector3;active:boolean} | null = null;
 
@@ -190,7 +190,6 @@ export function createRoomPreview(host: HTMLDivElement, actions:{select(id:strin
 
   function update(room: Room, selected: string | null, issueIds: ReadonlySet<string>) {
     if (moving) finish(undefined,false);
-    pieces.clear();
     currentRoom = room;
     currentSelection = selected;
     const bounds = room.width + 'x' + room.depth;
@@ -211,26 +210,44 @@ export function createRoomPreview(host: HTMLDivElement, actions:{select(id:strin
       walls.add(structure.group);
     }
 
-    clear(furniture);
+    const keep=new Set(room.items.map(item=>item.id));
+    function removePiece(id:string) {
+      const old=pieces.get(id);
+      if(!old)return;
+      clear(old.body);
+      old.body.removeFromParent();
+      old.outline?.dispose();
+      old.outline?.removeFromParent();
+      pieces.delete(id);
+    }
+    for(const id of pieces.keys())if(!keep.has(id))removePiece(id);
     for (const item of room.items) {
-      const footprintSize = footprint(item);
-      const itemWidth = metres(footprintSize.width);
-      const itemDepth = metres(footprintSize.depth);
-      const itemHeight = metres(item.height);
-      const isSelected = selected === item.id;
-      const conflict = issueIds.has(item.id);
-      const body = makeFurniture(item);
-      body.position.set(metres(item.x) + itemWidth / 2, 0, metres(item.z) + itemDepth / 2);
-      body.rotation.y = -item.turns * Math.PI / 2;
-      body.traverse(part => {
-        if (part instanceof THREE.Mesh) { part.castShadow = true; part.receiveShadow = true; }
-      });
-      furniture.add(body);
-      if (isSelected || conflict) {
-        const outline = new THREE.BoxHelper(body, conflict ? 0xe44b46 : 0xffce75);
-        furniture.add(outline);
-        pieces.set(item.id,{body,outline});
-      } else pieces.set(item.id,{body});
+      const appearance=JSON.stringify([item.kind,item.finish,item.width,item.depth,item.height]);
+      let piece=pieces.get(item.id);
+      if(!piece||piece.appearance!==appearance) {
+        removePiece(item.id);
+        const body=makeFurniture(item);
+        body.traverse(part=>{
+          if(part instanceof THREE.Mesh){part.castShadow=true;part.receiveShadow=true;}
+        });
+        furniture.add(body);
+        piece={body,appearance};
+        pieces.set(item.id,piece);
+      }
+      const size=footprint(item);
+      const x=metres(item.x+size.width/2), z=metres(item.z+size.depth/2);
+      const rotation=-item.turns*Math.PI/2;
+      const moved=piece.body.position.x!==x||piece.body.position.z!==z||piece.body.rotation.y!==rotation;
+      piece.body.position.set(x,0,z);
+      piece.body.rotation.y=rotation;
+      const color=issueIds.has(item.id)?0xe44b46:selected===item.id?0xffce75:undefined;
+      if(color!==piece.outlineColor) {
+        piece.outline?.dispose();
+        piece.outline?.removeFromParent();
+        piece.outline=color===undefined?undefined:new THREE.BoxHelper(piece.body,color);
+        piece.outlineColor=color;
+        if(piece.outline)furniture.add(piece.outline);
+      } else if(moved)piece.outline?.update();
     }
 
     currentBounds = bounds;
@@ -329,6 +346,7 @@ export function createRoomPreview(host: HTMLDivElement, actions:{select(id:strin
       clear(floor);
       clear(walls);
       clear(furniture);
+      pieces.clear();
       renderer.dispose();
       renderer.domElement.remove();
     },

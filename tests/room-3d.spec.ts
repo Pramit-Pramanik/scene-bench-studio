@@ -97,6 +97,42 @@ test('dragging a generated desk in 3D moves its floor-plan footprint',async({pag
   await expect(page.getByLabel('Left offset (cm)')).toHaveValue(String(offset));
 });
 
+test('switching the 3D selection does not reupload the furniture',async({page})=>{
+  await page.addInitScript(()=>{
+    const stats={uploads:0};
+    Object.assign(window,{roomGpuStats:stats});
+    const proto=WebGL2RenderingContext.prototype, original=proto.bufferData;
+    proto.bufferData=function(...args:unknown[]){
+      stats.uploads++;
+      return Reflect.apply(original,this,args);
+    } as typeof original;
+  });
+  await page.goto('/?view=room');
+  await page.getByRole('button',{name:'3D perspective'}).click();
+  await expect(page.locator('#room-perspective')).toHaveAttribute('data-camera-view','isometric');
+  const count=()=>page.evaluate(()=>(window as typeof window & {roomGpuStats:{uploads:number}}).roomGpuStats.uploads);
+  const before=await count();
+  expect(before).toBeGreaterThan(10);
+  await page.getByRole('button',{name:'Desk',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Desk',exact:true})).toHaveAttribute('aria-pressed','true');
+  expect(await count()-before).toBeLessThanOrEqual(4);
+});
+
+test('losing 3D graphics returns to the floor plan without losing edits',async({page})=>{
+  await page.goto('/?view=room');
+  await page.getByRole('button',{name:'3D perspective'}).click();
+  const canvas=page.locator('#room-perspective canvas');
+  await canvas.evaluate(node=>{
+    const gl=(node as HTMLCanvasElement).getContext('webgl2');
+    gl!.getExtension('WEBGL_lose_context')!.loseContext();
+  });
+  await expect(page.locator('#room-plan svg')).toBeVisible();
+  await expect(page.locator('#view-caption')).toContainText('3D graphics were interrupted');
+  await expect(page.getByRole('button',{name:'Bed',exact:true})).toHaveAttribute('aria-pressed','true');
+  await page.getByRole('button',{name:'Add chair',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Chair 2',exact:true})).toBeVisible();
+});
+
 test('without WebGL the floor planner stays usable',async({page})=>{
   await page.addInitScript(()=>{
     const original=HTMLCanvasElement.prototype.getContext;

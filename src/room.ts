@@ -582,12 +582,25 @@ perspectiveButton.addEventListener('click',async()=>{
         },
       });
       preview.setTheme(darkTheme);
-      new ResizeObserver(()=>preview?.resize()).observe(perspectiveHost);
+      const activePreview=preview;
+      const resizeObserver=new ResizeObserver(()=>activePreview.resize());
+      resizeObserver.observe(perspectiveHost);
       const syncPreset=()=> {
         for(const b of cameraViews.querySelectorAll<HTMLButtonElement>('[data-camera]'))
           b.setAttribute('aria-pressed', String(b.dataset.camera===perspectiveHost.dataset.cameraView));
       };
-      new MutationObserver(syncPreset).observe(perspectiveHost,{attributes:true,attributeFilter:['data-camera-view']});
+      const presetObserver=new MutationObserver(syncPreset);
+      presetObserver.observe(perspectiveHost,{attributes:true,attributeFilter:['data-camera-view']});
+      perspectiveHost.querySelector('canvas')?.addEventListener('webglcontextlost',()=>{
+        if(preview!==activePreview)return;
+        viewRequest++;
+        resizeObserver.disconnect();
+        presetObserver.disconnect();
+        preview=null;
+        activePreview.dispose();
+        setMode(false);
+        caption.textContent='3D graphics were interrupted. The floor plan is still usable. Select 3D perspective to retry.';
+      },{once:true});
     }
     setMode(true);
   } catch {

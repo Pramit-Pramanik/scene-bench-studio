@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="A small browser 3D modeller, built a milestone at a time.">
+    <title>Scene Bench</title>
+    <script type="module" crossorigin src="/scene-bench-studio/assets/index-7Ks01bug.js"></script>
+  </head>
+  <body>
+    <main class="bench" id="scene-editor">
+      <header class="mast">
+        <div><h1>Scene Bench<span aria-hidden="true">.</span></h1>
+        <p>Build with simple shapes, then arrange them on the stage.</p></div>
+        <a class="workspace-link" href="?view=room">Room planner</a>
+      </header>
+
+      <section class="workbench" aria-labelledby="viewport-title">
+        <div class="viewport-panel">
+          <div class="bar">
+            <h2 id="viewport-title">Perspective</h2>
+            <div class="file-actions">
+              <button id="undo" type="button" aria-keyshortcuts="Control+Z Meta+Z" disabled>Undo</button>
+              <button id="redo" type="button" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" disabled>Redo</button>
+              <button id="reset" type="button" disabled>Reset camera</button>
+              <button id="open-scene" type="button" disabled>Open scene</button>
+              <button id="save-scene" type="button" disabled>Save JSON</button>
+              <input id="scene-file" type="file" accept=".json,application/json" hidden>
+            </div>
+          </div>
+          <p id="history-feedback" class="history-feedback">No unsaved edits</p>
+          <p id="file-feedback" class="file-feedback" role="status" hidden></p>
+          <div id="viewport" class="viewport" role="img" aria-label="Three-dimensional scene and ground grid." data-state="loading">
+            <p id="fallback" class="fallback" hidden></p>
+          </div>
+          <p class="hint">Click or tap to select <span aria-hidden="true">·</span> Drag to orbit <span aria-hidden="true">·</span> Scroll or pinch to zoom</p>
+        </div>
+        <aside class="scene-panel" aria-labelledby="scene-title">
+          <h2 id="scene-title">Scene</h2>
+          <div class="scene-actions" aria-label="Scene commands">
+            <button id="add-cube" type="button" disabled>Add cube</button>
+            <button id="add-sphere" type="button" disabled>Add sphere</button>
+            <button id="group" type="button" disabled>Group checked</button>
+            <button id="ungroup" type="button" disabled>Ungroup selected</button>
+          </div>
+          <p class="tree-hint">Select a row to edit it. Check sibling rows to group them.</p>
+          <ul id="objects" class="scene-tree"></ul>
+          <p id="selection-message" role="status">Select a shape to edit it.</p>
+          <form id="transform" hidden aria-labelledby="transform-title">
+            <h3 id="transform-title">Transform</h3>
+            <fieldset>
+              <legend>Position relative to parent</legend>
+              <div class="axes">
+                <label>X <input type="number" id="position-x" min="-1000000" max="1000000" step="any" required></label>
+                <label>Y <input type="number" id="position-y" min="-1000000" max="1000000" step="any" required></label>
+                <label>Z <input type="number" id="position-z" min="-1000000" max="1000000" step="any" required></label>
+              </div>
+            </fieldset>
+            <fieldset class="rotation-fields">
+              <legend>Rotation in degrees</legend>
+              <div class="axes">
+                <label>Rot X <input type="number" id="rotation-x" min="-360" max="360" step="any" required></label>
+                <label>Rot Y <input type="number" id="rotation-y" min="-360" max="360" step="any" required></label>
+                <label>Rot Z <input type="number" id="rotation-z" min="-360" max="360" step="any" required></label>
+              </div>
+            </fieldset>
+            <label class="scale-label">Uniform scale <input type="number" id="scale" min="0.000001" max="10000" step="any" required></label>
+            <p class="limit">Scale affects all three axes equally.</p>
+            <button class="apply" type="submit">Apply transform</button>
+            <button class="ground" type="submit" id="ground">Apply &amp; ground</button>
+          </form>
+        </aside>
+      </section>
+      <noscript><p>Turn on JavaScript to use the 3D viewer.</p></noscript>
+    </main>
+  </body>
+</html>

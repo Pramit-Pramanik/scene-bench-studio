@@ -11,7 +11,8 @@ const metres = (centimetres: number) => centimetres / 100;
 
 export function createRoomPreview(host: HTMLDivElement, actions:{select(id:string):void;move(id:string,x:number,z:number):void}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setClearColor(0x162334);
+  renderer.setClearColor(0xe8d8c4);
+  let darkTheme=false;
   renderer.shadowMap.enabled = true;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.domElement.setAttribute('role', 'img');
@@ -156,7 +157,7 @@ export function createRoomPreview(host: HTMLDivElement, actions:{select(id:strin
   function drawFloor(width: number, depth: number) {
     clear(floor);
     const geometry = new THREE.BoxGeometry(width, 0.045, depth);
-    const base = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0xb6aa91, roughness: 0.94 }));
+    const base = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: darkTheme ? 0x756047 : 0xb99d77, roughness: 0.94 }));
     base.position.set(width / 2, -0.0225, depth / 2);
     base.receiveShadow = true;
     const extent = Math.hypot(width, depth);
@@ -166,7 +167,7 @@ export function createRoomPreview(host: HTMLDivElement, actions:{select(id:strin
     camera.left = camera.bottom = -extent;
     camera.right = camera.top = extent;
     camera.updateProjectionMatrix();
-    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color: 0x96abc0 }));
+    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color: 0x997861 }));
     base.add(edge);
     floor.add(base);
   }
@@ -277,6 +278,14 @@ export function createRoomPreview(host: HTMLDivElement, actions:{select(id:strin
   return {
     update,
     resize,
+    setTheme(dark:boolean) {
+      darkTheme=dark;
+      renderer.setClearColor(dark ? 0x332722 : 0xe8d8c4);
+      const base=floor.children[0];
+      if(base instanceof THREE.Mesh && base.material instanceof THREE.MeshStandardMaterial)
+        base.material.color.set(dark ? 0x756047 : 0xb99d77);
+      render();
+    },
     setView(view: RoomView) { placeCamera(view, true); },
     dispose() {
       cancelTransition();

@@ -9,11 +9,14 @@ root.className = 'bench room';
 const finishes = '<option value="">Original finish</option>' + Object.keys(roomFinishes).map(name=>'<option value="'+name+'">'+name[0]!.toUpperCase()+name.slice(1)+'</option>').join('');
 root.innerHTML = `
   <header class="mast room-mast">
-    <div>
-      <span class="brand-label">Scene Bench / Layout studio</span>
+    <div class="room-brand">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 11h22v18H9z M20 11v11h11 M9 24h11 M25 22v7"/></svg>
       <h1>Room planner<span aria-hidden="true">.</span></h1>
     </div>
-    <a class="workspace-link" href="?view=scene">Open 3D modeller</a>
+    <div class="mast-actions">
+      <button type="button" id="room-theme" class="room-theme" aria-label="Switch to dark theme"><span aria-hidden="true">☾</span> <span>Dark</span></button>
+      <a class="workspace-link" href="?view=scene" aria-label="Open 3D modeller">Modeller <span aria-hidden="true">↗</span></a>
+    </div>
   </header>
   <section class="room-layout" aria-label="Room planning workspace">
     <aside class="room-catalog" aria-labelledby="catalog-heading">
@@ -21,9 +24,9 @@ root.innerHTML = `
       <p class="catalog-hint">Drag to the floor plan or tap to add.</p>
       <button id="open-custom" class="catalog-custom" type="button"><span aria-hidden="true">＋</span> Custom piece</button>
       <div id="add-furniture" class="catalog-items">
-        <button data-kind="bed" type="button" aria-label="Add bed"><svg viewBox="0 0 32 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v15m24-6v6M4 16h24v-4a3 3 0 0 0-3-3H4m3-3h7a2 2 0 0 1 2 2v1H7z"/></svg><span>Bed</span><small>140 × 200 cm</small></button>
-<button data-kind="desk" type="button" aria-label="Add desk"><svg viewBox="0 0 32 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h24v4H4zM7 11v9m18-9v9m-9-9v5h9m-6-3h3"/></svg><span>Desk</span><small>120 × 60 cm</small></button>
-<button data-kind="chair" type="button" aria-label="Add chair"><svg viewBox="0 0 32 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 13 8 3h13l-1 10M7 13h16v4H7zm2 4-2 4m14-4 2 4"/></svg><span>Chair</span><small>50 × 50 cm</small></button>
+        <button data-kind="bed" type="button" aria-label="Add bed"><svg class="catalog-art" viewBox="0 0 120 76" aria-hidden="true"><path d="m25 32 39-17 39 19v20L62 70 25 52z" fill="#94604b"/><path d="m25 32 39-16 39 19-42 17z" fill="#efdbc2"/><path d="M25 52V25l15-9v21z" fill="#814b35"/><path d="m38 27 8-4 12 5-9 5zm16-7 8-4 12 6-9 5z" fill="#fff5df"/><path d="m49 41 41-17 13 11-42 17z" fill="#a96652"/></svg><span>Bed</span><small>140 × 200 cm</small></button>
+<button data-kind="desk" type="button" aria-label="Add desk"><svg class="catalog-art" viewBox="0 0 120 76" aria-hidden="true"><path d="M22 29v31m34-27v35m39-48v32m-20-13v25" stroke="#694833" stroke-width="5" stroke-linecap="round"/><path d="m18 26 48-15 37 11-48 17z" fill="#c78359"/><path d="m18 26 37 13v5L18 31zm37 13 48-17v5L55 44z" fill="#905a42"/></svg><span>Desk</span><small>120 × 60 cm</small></button>
+<button data-kind="chair" type="button" aria-label="Add chair"><svg class="catalog-art" viewBox="0 0 120 76" aria-hidden="true"><path d="m43 42-4 23m24-17 6 24m12-39 5 24m-25-18-2 24" stroke="#694833" stroke-width="4" stroke-linecap="round"/><path d="m49 17 28-9a4 4 0 0 1 5 4l1 23-31 10z" fill="#66734f"/><path d="m38 41 28-11 19 9-28 12z" fill="#a5a67b"/><path d="m38 41 19 10 28-12v6L57 56l-19-9z" fill="#78855e"/></svg><span>Chair</span><small>50 × 50 cm</small></button>
       </div>
     </aside>
     <section class="room-surface" aria-labelledby="plan-heading">
@@ -132,6 +135,24 @@ type Preview = ReturnType<typeof createRoomPreview>;
 let preview: Preview | null = null;
 let showing3d = false;
 let viewRequest = 0;
+const themeKey='scene-bench-room-theme';
+const themeButton=element<HTMLButtonElement>('room-theme');
+let darkTheme=false;
+function setTheme(dark:boolean) {
+  darkTheme=dark;
+  root.dataset.theme=dark?'dark':'light';
+  themeButton.setAttribute('aria-label',dark?'Switch to light theme':'Switch to dark theme');
+  themeButton.children[0]!.textContent=dark?'☀':'☾';
+  themeButton.children[1]!.textContent=dark?'Light':'Dark';
+  preview?.setTheme(dark);
+}
+try { setTheme(localStorage.getItem(themeKey)==='dark'); }
+catch { setTheme(false); }
+themeButton.addEventListener('click',()=>{
+  setTheme(!darkTheme);
+  try {localStorage.setItem(themeKey,darkTheme?'dark':'light');}
+  catch { /* The theme remains usable without storage. */ }
+});
 const input = (id: string) => element<HTMLInputElement>(id);
 const choice = (id:string) => element<HTMLSelectElement>(id);
 const customDialog = element<HTMLDialogElement>('custom-dialog');
@@ -170,7 +191,7 @@ function draw(bad: ReadonlySet<string>) {
   const defs = svg('defs',{}); defs.append(grid); plan.append(defs);
   plan.append(svg('rect',{ x:0,y:0,width:room.width,height:room.depth,fill:'var(--plan-paper, #edf4f4)',stroke:'var(--plan-ink, #263747)','stroke-width':2,'vector-effect':'non-scaling-stroke' }));
   plan.append(svg('rect',{ x:0,y:0,width:room.width,height:room.depth,fill:'url(#room-grid)' }));
-  const labelStyle={'text-anchor':'middle','font-size':8,'font-weight':600,fill:'#47665d'};
+  const labelStyle={'text-anchor':'middle','font-size':8,'font-weight':700,fill:'var(--plan-label)'};
   const horizontal=svg('text',{x:room.width/2,y:-4,...labelStyle});
   const vertical=svg('text',{transform:`translate(-4 ${room.depth/2}) rotate(-90)`,...labelStyle});
   horizontal.textContent=room.width+' cm'; vertical.textContent=room.depth+' cm';
@@ -191,9 +212,9 @@ function draw(bad: ReadonlySet<string>) {
       [item.x + width*.87, item.z + depth*.33, item.x + width*.87, item.z + depth*.67],
     ][item.turns]!;
     group.append(svg('line',{x1:front[0]!, y1:front[1]!, x2:front[2]!, y2:front[3]!,
-      stroke:'#354f59', 'stroke-width':2, 'stroke-linecap':'round', 'vector-effect':'non-scaling-stroke'}));
+      stroke:'#634b3b', 'stroke-width':2, 'stroke-linecap':'round', 'vector-effect':'non-scaling-stroke'}));
     const t = svg('text',{ x:item.x+width/2, y:item.z+depth/2, 'text-anchor':'middle','dominant-baseline':'central',
-      'font-size':Math.min(17, Math.max(7, Math.min(width / (item.name.length * .65),depth*.40))), fill:'#1c2c3d' });
+      'font-size':Math.min(17, Math.max(7, Math.min(width / (item.name.length * .65),depth*.40))), fill:'#39271f','font-weight':600 });
     t.textContent = item.name;
     group.append(t); plan.append(group);
   });
@@ -249,8 +270,8 @@ root.addEventListener('pointerdown', event=>{
   const {width,depth}=footprint(item);
   drag={pointer:event.pointerId,startX:event.clientX,startY:event.clientY,plan,inverse,item,addition:!current,
     offsetX:current?point.x-item.x:width/2,offsetZ:current?point.y-item.z:depth/2,
-    visual:group ?? svg('rect',{class:'plan-ghost',width,height:depth,rx:4,fill:'#80b8aa',opacity:.75,
-      stroke:'#154d45','stroke-width':2,'vector-effect':'non-scaling-stroke','pointer-events':'none'}),active:false};
+    visual:group ?? svg('rect',{class:'plan-ghost',width,height:depth,rx:4,fill:'#d89b73',opacity:.8,
+      stroke:'#883b2c','stroke-width':2,'vector-effect':'non-scaling-stroke','pointer-events':'none'}),active:false};
 });
 function dragPoint(event:PointerEvent, gesture:PlanDrag) {
   // Keep the same plan transform until release so an out-of-bounds piece cannot shift the canvas mid-drag.
@@ -295,6 +316,7 @@ window.addEventListener('pointerup', event=>{
     save(); select(gesture.item.id);
   }
 });
+window.addEventListener('resize',()=>{if(drag)clearDrag(drag);});
 window.addEventListener('pointercancel',event=>{
   if(drag?.pointer===event.pointerId)clearDrag(drag);
 });
@@ -472,6 +494,7 @@ perspectiveButton.addEventListener('click',async()=>{
           save(); select(id);
         },
       });
+      preview.setTheme(darkTheme);
       new ResizeObserver(()=>preview?.resize()).observe(perspectiveHost);
       const syncPreset=()=> {
         for(const b of cameraViews.querySelectorAll<HTMLButtonElement>('[data-camera]'))

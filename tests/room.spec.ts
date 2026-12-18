@@ -70,6 +70,20 @@ test('touch can drag a piece without scrolling the page',async({browser,baseURL}
   } finally { await context.close(); }
 });
 
+test('room theme is keyboard-accessible, persists, and can be switched back',async({page})=>{
+  await page.goto('/?view=room');
+  const planner=page.locator('.room');
+  const dark=page.getByRole('button',{name:'Switch to dark theme'});
+  await expect(planner).toHaveAttribute('data-theme','light');
+  await dark.focus();
+  await page.keyboard.press('Space');
+  await expect(planner).toHaveAttribute('data-theme','dark');
+  await page.reload();
+  await expect(planner).toHaveAttribute('data-theme','dark');
+  await page.getByRole('button',{name:'Switch to light theme'}).click();
+  await expect(planner).toHaveAttribute('data-theme','light');
+});
+
 test('a custom piece keeps its shape, dimensions, finish, and rotation after reload',async({page})=>{
   await page.goto('/?view=room');
   await page.getByRole('button',{name:'Custom piece'}).focus();
@@ -89,11 +103,11 @@ test('a custom piece keeps its shape, dimensions, finish, and rotation after rel
   await add.click();
   await expect(dialog).toBeHidden();
   const piece=page.getByRole('button',{name:'Hall cabinet',exact:true});
-  await expect(piece.locator('..')).toContainText('83 x 131 cm');
+  await expect(piece.locator('..')).toContainText(/83\s*[x×]\s*131 cm/);
   await page.getByRole('button',{name:'Rotate 90°'}).click();
   await page.reload();
   await piece.click();
-  await expect(piece.locator('..')).toContainText('131 x 83 cm');
+  await expect(piece.locator('..')).toContainText(/131\s*[x×]\s*83 cm/);
   await expect(page.locator('#piece-finish')).toHaveValue('clay');
   await expect(page.locator('#piece-angle')).toHaveText('90°');
   await expect(page.locator('#piece-height')).toHaveValue('77');

@@ -2,10 +2,11 @@ import { expect,test } from '@playwright/test';
 import { Box3, MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { createHash } from 'node:crypto';
 import { makeFurniture } from '../src/room-furniture';
-import { initialRoom } from '../src/room-model';
+import { initialRoom, makeItem } from '../src/room-model';
 
 test('the generated furniture occupies the measured envelope',()=>{
-  for(const item of initialRoom.items){
+  const custom=(['sofa','cabinet'] as const).map(kind=>({...makeItem(kind,'custom-'+kind),kind,width:83,depth:131,height:77}));
+  for(const item of [...initialRoom.items,...custom]){
     const model=makeFurniture(item);
     const bounds=new Box3().setFromObject(model);
     const extent=bounds.getSize(new Vector3());
@@ -37,6 +38,11 @@ test('camera presets and focus render distinct views; floor plan remains availab
   await expect.poll(photo).not.toBe(previous);
   await page.getByRole('button',{name:'Overhead',exact:true}).click();
   await expect(host).toHaveAttribute('data-camera-view','top');
+  const day=await photo();
+  await page.getByRole('button',{name:'Switch to dark theme'}).click();
+  await expect.poll(photo).not.toBe(day);
+  await expect(host).toHaveAttribute('data-camera-view','top');
+  await expect(page.getByRole('button',{name:'Bed',exact:true})).toHaveAttribute('aria-pressed','true');
   await page.getByRole('button',{name:'Floor plan',exact:true}).click();
   await expect(page.locator('#room-plan svg')).toBeVisible();
   await expect(host).toBeHidden();

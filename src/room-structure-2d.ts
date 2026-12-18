@@ -1,7 +1,7 @@
 import { roomPaints, roomWalls, wallLength, wallPoint, type Room } from './room-model';
 
 const ns='http://www.w3.org/2000/svg';
-function svg<T extends keyof SVGElementTagNameMap>(tag:T,attrs:Record<string,string|number>) {
+export function svg<T extends keyof SVGElementTagNameMap>(tag:T,attrs:Record<string,string|number>) {
   const node=document.createElementNS(ns,tag);
   for(const [key,value] of Object.entries(attrs))node.setAttribute(key,String(value));
   return node;

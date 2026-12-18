@@ -4,7 +4,7 @@ import type { createRoomPreview } from './room-3d';
 import { footprint, initialRoom, isRoomFinish, isRoomKind, makeItem, openingError, parseRoom, roomFinishes, roomFloors, roomIssues, roomKind, snapOffset, type Room, type RoomItem, type RoomKind } from './room-model';
 
 import { doorConflicts, measuredGaps } from './room-clearance';
-import { drawRoomGaps, drawRoomShell } from './room-structure-2d';
+import { drawRoomGaps, drawRoomShell, svg } from './room-structure-2d';
 import { bindRoomStructure, structureMarkup } from './room-structure-ui';
 
 document.title = 'Room Planner | Scene Bench';
@@ -196,13 +196,6 @@ let placing = false;
 let checkingGaps = false;
 let gapTarget = 75;
 const selectedItem = () => room.items.find(entry => entry.id === selected);
-
-const ns = 'http://www.w3.org/2000/svg';
-function svg<T extends keyof SVGElementTagNameMap>(tag: T, attrs: Record<string, string | number>) {
-  const node = document.createElementNS(ns, tag);
-  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
-  return node;
-}
 
 function draw(bad: ReadonlySet<string>, blockedDoors:ReadonlySet<string>, gaps:ReturnType<typeof measuredGaps>) {
   const minX = Math.min(0, ...room.items.map(it => it.x)) - 14;

@@ -38,10 +38,10 @@ export function openingError(room:Pick<Room,'width'|'depth'>,openings:RoomOpenin
     return 'This opening overlaps another door or window on that wall.';
   return null;
 }
-export const roomKinds = ['bed','desk','chair','sofa','cabinet','block'] as const;
+const roomKinds = ['bed','desk','chair','sofa','cabinet','block'] as const;
 export type RoomKind = typeof roomKinds[number];
 export const roomFinishes = {linen:'#dbb995',clay:'#bd7155',olive:'#879468',walnut:'#87624c'} as const;
-export type RoomFinish = keyof typeof roomFinishes;
+type RoomFinish = keyof typeof roomFinishes;
 export function isRoomKind(value:unknown):value is RoomKind {
   return typeof value==='string' && (roomKinds as readonly string[]).includes(value);
 }

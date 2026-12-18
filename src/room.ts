@@ -66,7 +66,7 @@ root.innerHTML = `
             <label>Left offset (cm)<input id="piece-x" type="number" min="-2000" max="2000" step="1" required></label>
             <label>Top offset (cm)<input id="piece-z" type="number" min="-2000" max="2000" step="1" required></label>
           </div>
-          <label class="check-label"><input id="piece-rotated" type="checkbox"> Rotate footprint 90°</label>
+          <div class="rotation-control"><button id="rotate-piece" type="button">Rotate 90°</button><output id="piece-angle" aria-label="Current rotation"></output></div>
           <p class="fine">Offsets are measured from the top-left of the room. Rotation keeps that corner of the footprint fixed.</p>
           <div class="room-actions">
             <button class="emphasis" type="submit">Apply placement</button>
@@ -200,7 +200,7 @@ function refresh() {
   if(item) {
     input('piece-name').value=item.name;
     for(const field of ['width','depth','height','x','z'] as const) input('piece-'+field).value=String(item[field]);
-    input('piece-rotated').checked=item.rotated;
+    element('piece-angle').textContent = (item.turns * 90) + '°';
   }
   placeButton.disabled=!item;
   placeButton.setAttribute('aria-pressed',String(placing));
@@ -250,7 +250,12 @@ itemForm.addEventListener('submit',event=>{
   if(!name){storage.textContent='Enter a name for the piece.';return;}
   item.name=name;
   for(const field of ['width','depth','height','x','z'] as const) item[field]=input('piece-'+field).valueAsNumber;
-  item.rotated=input('piece-rotated').checked;
+  save(); refresh();
+});
+element<HTMLButtonElement>('rotate-piece').addEventListener('click',()=>{
+  const item = selectedItem();
+  if (!item) return;
+  item.turns = (item.turns + 1) % 4;
   save(); refresh();
 });
 element<HTMLButtonElement>('remove-piece').addEventListener('click',()=>{

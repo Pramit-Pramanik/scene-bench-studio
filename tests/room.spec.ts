@@ -23,8 +23,11 @@ test('a piece can be added, turned, placed from the plan and removed on a narrow
   await page.goto('/?view=room');
   await page.getByRole('button',{name:'Add desk',exact:true}).click();
   await expect(page.getByRole('button',{name:'Desk 2',exact:true})).toHaveAttribute('aria-pressed','true');
-  await page.getByLabel('Rotate footprint 90°').check();
-  await page.getByRole('button',{name:'Apply placement'}).click();
+  const rotate = page.getByRole('button',{name:'Rotate 90°'});
+  for (const angle of [90,180,270,0,90]) {
+    await rotate.click();
+    await expect(page.locator('#piece-angle')).toHaveText(angle+'°');
+  }
   await expect(page.getByRole('button',{name:'Desk 2',exact:true}).locator('..')).toContainText('60 × 120 cm');
   await page.getByRole('button',{name:'Place selected'}).click();
   const plan=page.locator('#room-plan svg');

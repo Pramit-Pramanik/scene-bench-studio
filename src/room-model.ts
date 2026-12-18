@@ -1,4 +1,4 @@
-export interface RoomItem {id:string; name:string; width:number; depth:number; height:number; x:number; z:number; rotated:boolean}
+export interface RoomItem {id:string; name:string; width:number; depth:number; height:number; x:number; z:number; turns:number}
 export interface Room {width:number; depth:number; items:RoomItem[]}
 export type RoomKind = 'bed' | 'desk' | 'chair';
 
@@ -9,13 +9,16 @@ const presets = {
 };
 
 export function makeItem(kind:RoomKind,id:string):RoomItem {
-  return {...presets[kind], id, rotated:false};
+  return {...presets[kind], id, turns:0};
 }
 export const initialRoom:Room = {width:340, depth:290, items:[
   makeItem('bed','bed-1'), makeItem('desk','desk-1'), makeItem('chair','chair-1'),
 ]};
 export function footprint(item:RoomItem):{width:number;depth:number} {
-  return item.rotated ? {width:item.depth,depth:item.width} : {width:item.width,depth:item.depth};
+  return item.turns % 2 ? {width:item.depth,depth:item.width} : {width:item.width,depth:item.depth};
+}
+export function snapOffset(value:number):number {
+  return Math.min(2000, Math.max(-2000, Math.round(value/5)*5));
 }
 export function roomIssues(room:Room):{outside:string[];overlaps:[string,string][]} {
   const outside:string[] = [];
@@ -52,13 +55,14 @@ export function parseRoom(json:string):Room|null {
   const ids=new Set<string>();
   for (const item of items as unknown[]) {
     if (!record(item)) return null;
-    const {id,name,width,depth,height,x,z,rotated}=item;
+    const {id,name,width,depth,height,x,z,rotated,turns}=item;
+    const angle = turns === undefined && typeof rotated === 'boolean' ? Number(rotated) : turns;
     if (typeof id!=='string' || !/^[\w-]{1,64}$/.test(id) || ids.has(id) ||
         typeof name!=='string' || !name.trim() || name.length>40 ||
         !whole(width,10,500) || !whole(depth,10,500) || !whole(height,10,500) ||
-        !whole(x,-2000,2000) || !whole(z,-2000,2000) || typeof rotated!=='boolean') return null;
+        !whole(x,-2000,2000) || !whole(z,-2000,2000) || !whole(angle,0,3)) return null;
     ids.add(id);
-    clean.push({id,name,width,depth,height,x,z,rotated});
+    clean.push({id,name,width,depth,height,x,z,turns:angle});
   }
   return {width,depth,items:clean};
 }

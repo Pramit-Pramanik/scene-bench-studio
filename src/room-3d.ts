@@ -185,7 +185,7 @@ export function createRoomPreview(host: HTMLDivElement) {
       const conflict = issueIds.has(item.id);
       const body = makeFurniture(item);
       body.position.set(metres(item.x) + itemWidth / 2, 0, metres(item.z) + itemDepth / 2);
-      body.rotation.y = item.rotated ? Math.PI / 2 : 0;
+      body.rotation.y = -item.turns * Math.PI / 2;
       body.traverse(part => {
         if (part instanceof THREE.Mesh) { part.castShadow = true; part.receiveShadow = true; }
       });

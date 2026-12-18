@@ -7,11 +7,11 @@
     <title>Scene Bench</title>
   </head>
   <body>
-    <main class="bench">
+    <main class="bench" id="scene-editor">
       <header class="mast">
         <div><h1>Scene Bench<span aria-hidden="true">.</span></h1>
         <p>Build with simple shapes, then arrange them on the stage.</p></div>
-        <p class="stage">06 <span>Rotation &amp; history</span></p>
+        <a class="workspace-link" href="?view=room">Room planner</a>
       </header>
 
       <section class="workbench" aria-labelledby="viewport-title">
@@ -72,6 +72,6 @@
       </section>
       <noscript><p>Turn on JavaScript to use the 3D viewer.</p></noscript>
     </main>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/entry.ts"></script>
   </body>
 </html>

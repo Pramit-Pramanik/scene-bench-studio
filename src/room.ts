@@ -1,0 +1,238 @@
+import './style.css';
+import './room.css';
+import { footprint, initialRoom, makeItem, parseRoom, roomIssues, type Room, type RoomKind } from './room-model';
+
+document.title = 'Room Planner | Scene Bench';
+const root = document.createElement('main');
+root.className = 'bench room';
+root.innerHTML = `
+  <header class="mast room-mast">
+    <div>
+      <h1>Room planner<span aria-hidden="true">.</span></h1>
+      <p>Check what fits before you move the furniture.</p>
+    </div>
+    <a class="workspace-link" href="?view=scene">Open 3D modeller</a>
+  </header>
+  <section class="room-layout" aria-label="Room planning workspace">
+    <section class="room-surface" aria-labelledby="plan-heading">
+      <header class="room-bar">
+        <h2 id="plan-heading">Floor plan</h2>
+        <button type="button" id="place" aria-pressed="false">Place selected</button>
+      </header>
+      <div id="room-plan" class="room-plan"></div>
+      <p class="room-caption">Click a piece to select it, or use the furniture list. Place selected snaps to 5 cm.</p>
+      <div class="fit-panel">
+        <p id="fit-status" role="status"></p>
+        <ul id="fit-details"></ul>
+        <p class="fine">Checks footprints only. It does not measure door swing, walkways, or accessibility clearances.</p>
+      </div>
+    </section>
+    <section class="room-panel" aria-label="Room and furniture dimensions">
+      <form id="dimensions">
+        <h2>Room measurements</h2>
+        <div class="room-fields">
+          <label>Room width (cm)<input id="room-width" type="number" min="100" max="1200" step="1" required></label>
+          <label>Room depth (cm)<input id="room-depth" type="number" min="100" max="1200" step="1" required></label>
+        </div>
+        <button type="submit">Update room</button>
+      </form>
+      <section class="furniture-panel" aria-labelledby="furniture-heading">
+        <h2 id="furniture-heading">Furniture</h2>
+        <div class="room-actions" id="add-furniture">
+          <button data-kind="bed" type="button">Add bed</button>
+          <button data-kind="desk" type="button">Add desk</button>
+          <button data-kind="chair" type="button">Add chair</button>
+        </div>
+        <ul id="furniture-list" class="furniture-list"></ul>
+        <form id="item-detail" class="item-detail" hidden>
+          <h3>Edit selected piece</h3>
+          <label>Name<input id="piece-name" maxlength="40" required></label>
+          <div class="room-fields">
+            <label>Piece width (cm)<input id="piece-width" type="number" min="10" max="500" step="1" required></label>
+            <label>Piece depth (cm)<input id="piece-depth" type="number" min="10" max="500" step="1" required></label>
+            <label>Height (cm)<input id="piece-height" type="number" min="10" max="500" step="1" required></label>
+            <label>Left offset (cm)<input id="piece-x" type="number" min="-2000" max="2000" step="1" required></label>
+            <label>Top offset (cm)<input id="piece-z" type="number" min="-2000" max="2000" step="1" required></label>
+          </div>
+          <label class="check-label"><input id="piece-rotated" type="checkbox"> Rotate footprint 90°</label>
+          <p class="fine">Offsets are measured from the top-left of the room. Rotation keeps that corner of the footprint fixed.</p>
+          <div class="room-actions">
+            <button class="emphasis" type="submit">Apply placement</button>
+            <button id="remove-piece" type="button">Remove piece</button>
+          </div>
+        </form>
+        <p id="room-storage" class="fine" role="status">Layout saved in this browser after each change.</p>
+      </section>
+    </section>
+  </section>
+`;
+document.body.append(root);
+
+function element<T extends HTMLElement>(id: string): T {
+  const node = document.getElementById(id);
+  if (!node) throw new Error('Missing room control ' + id);
+  return node as T;
+}
+const placeButton = element<HTMLButtonElement>('place');
+const drawing = element<HTMLDivElement>('room-plan');
+const details = element<HTMLUListElement>('fit-details');
+const fitStatus = element<HTMLParagraphElement>('fit-status');
+const furnitureList = element<HTMLUListElement>('furniture-list');
+const itemForm = element<HTMLFormElement>('item-detail');
+const storage = element<HTMLParagraphElement>('room-storage');
+const input = (id: string) => element<HTMLInputElement>(id);
+const KEY = 'scene-bench-room-v1';
+function readRoom(): Room {
+  try {
+    const raw = localStorage.getItem(KEY);
+    const restored = raw ? parseRoom(raw) : null;
+    if (restored) return restored;
+  } catch {
+    storage.textContent = 'Browser storage is unavailable. Edits will not survive a refresh.';
+  }
+  return structuredClone(initialRoom);
+}
+let room = readRoom();
+let selected = room.items[0]?.id ?? null;
+let placing = false;
+const selectedItem = () => room.items.find(entry => entry.id === selected);
+
+const ns = 'http://www.w3.org/2000/svg';
+function svg<T extends keyof SVGElementTagNameMap>(tag: T, attrs: Record<string, string | number>) {
+  const node = document.createElementNS(ns, tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+  return node;
+}
+
+function draw(bad: ReadonlySet<string>) {
+  const minX = Math.min(0, ...room.items.map(it => it.x)) - 14;
+  const minZ = Math.min(0, ...room.items.map(it => it.z)) - 14;
+  const maxX = Math.max(room.width, ...room.items.map(it => it.x + footprint(it).width)) + 14;
+  const maxZ = Math.max(room.depth, ...room.items.map(it => it.z + footprint(it).depth)) + 14;
+  const plan = svg('svg', { viewBox: [minX,minZ,maxX-minX,maxZ-minZ].join(' '),
+    role: 'img', 'aria-label': 'Room footprint diagram in centimetres; details are in the furniture list.' });
+  const grid = svg('pattern', { id:'room-grid', width:25, height:25, patternUnits:'userSpaceOnUse' });
+  grid.append(svg('path',{ d:'M25 0H0V25',fill:'none',stroke:'#9fbdc7',opacity:.35,'stroke-width':.75 }));
+  const defs = svg('defs',{}); defs.append(grid); plan.append(defs);
+  plan.append(svg('rect',{ x:0,y:0,width:room.width,height:room.depth,fill:'#edf4f4',stroke:'#263747','stroke-width':2,'vector-effect':'non-scaling-stroke' }));
+  plan.append(svg('rect',{ x:0,y:0,width:room.width,height:room.depth,fill:'url(#room-grid)' }));
+  room.items.forEach((item, i) => {
+    const {width, depth} = footprint(item);
+    const group = svg('g', { 'data-piece':item.id, class:item.id === selected ? 'plan-piece is-selected' : 'plan-piece' });
+    const warning = bad.has(item.id);
+    group.append(svg('rect',{ x:item.x,y:item.z,width,height:depth,rx:Math.min(6,width/8,depth/8),
+      fill:warning ? '#f2b9af' : item.id === selected ? '#f7dcaa' : ['#a2cfcd','#aac2df','#b7c8a6'][i%3]!,
+      stroke:warning ? '#963d34' : '#354f59','stroke-width':item.id===selected ? 2.5 : 1.5,'vector-effect':'non-scaling-stroke' }));
+    const t = svg('text',{ x:item.x+width/2, y:item.z+depth/2, 'text-anchor':'middle','dominant-baseline':'central',
+      'font-size':Math.min(17, Math.max(7, Math.min(width / (item.name.length * .65),depth*.40))), fill:'#1c2c3d' });
+    t.textContent = item.name;
+    group.append(t); plan.append(group);
+  });
+  plan.addEventListener('click', event => {
+    if (placing) {
+      const item = selectedItem();
+      const matrix = plan.getScreenCTM();
+      if (!item || !matrix) return;
+      const point = new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
+      const snap = (v:number) => Math.min(2000, Math.max(-2000, Math.round(v/5)*5));
+      item.x = snap(point.x); item.z = snap(point.y);
+      placing = false;
+      save(); refresh();
+    } else {
+      const id = event.target instanceof Element ? event.target.closest('g[data-piece]')?.getAttribute('data-piece') : null;
+      if (id) select(id);
+    }
+  });
+  drawing.classList.toggle('placing',placing);
+  drawing.replaceChildren(plan);
+}
+
+function refresh() {
+  const item = selectedItem();
+  const issues = roomIssues(room);
+  const bad = new Set([...issues.outside,...issues.overlaps.flat()]);
+  const names = new Map(room.items.map(o=>[o.id,o.name]));
+  const warnings = [...issues.outside.map(id=>names.get(id)+' extends outside the room.'),
+    ...issues.overlaps.map(([a,b])=>names.get(a)+' overlaps '+names.get(b)+'.')];
+  fitStatus.textContent = warnings.length ? warnings.length + (warnings.length===1?' fit issue':' fit issues') :
+    room.items.length ? 'All furniture footprints fit.' : 'Add furniture to check the layout.';
+  fitStatus.classList.toggle('warning',warnings.length>0);
+  details.replaceChildren(...warnings.slice(0,8).map(text=>{
+    const row=document.createElement('li'); row.textContent=text; return row;
+  }));
+  if (warnings.length>8) {
+    const extra=document.createElement('li'); extra.textContent='Plus '+(warnings.length-8)+' more overlaps.'; details.append(extra);
+  }
+  furnitureList.replaceChildren(...room.items.map(o=>{
+    const li=document.createElement('li'), button=document.createElement('button');
+    const dimensions=footprint(o);
+    button.type='button'; button.textContent=o.name;
+    button.setAttribute('aria-pressed',String(o.id===selected));
+    button.addEventListener('click',()=>select(o.id,true));
+    button.dataset.itemId=o.id;
+    const size=document.createElement('small');
+    size.textContent=dimensions.width+' × '+dimensions.depth+' cm';
+    li.append(button,size); return li;
+  }));
+  itemForm.hidden=!item;
+  if(item) {
+    input('piece-name').value=item.name;
+    for(const field of ['width','depth','height','x','z'] as const) input('piece-'+field).value=String(item[field]);
+    input('piece-rotated').checked=item.rotated;
+  }
+  placeButton.disabled=!item;
+  placeButton.setAttribute('aria-pressed',String(placing));
+  placeButton.textContent=placing?'Click floor to place':'Place selected';
+  draw(bad);
+}
+
+function select(id:string, focus=false) {
+  selected=id; placing=false; refresh();
+  if(focus) furnitureList.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus();
+}
+
+function save() {
+  try {
+    localStorage.setItem(KEY,JSON.stringify(room));
+    storage.textContent='Saved in this browser.';
+  } catch {
+    storage.textContent='Could not save in this browser. Keep this tab open to retain your edits.';
+  }
+}
+
+input('room-width').value=String(room.width);
+input('room-depth').value=String(room.depth);
+element<HTMLFormElement>('dimensions').addEventListener('submit', event=>{
+  event.preventDefault();
+  room.width=input('room-width').valueAsNumber;
+  room.depth=input('room-depth').valueAsNumber;
+  save(); refresh();
+});
+element<HTMLDivElement>('add-furniture').addEventListener('click',event=>{
+  const kind=event.target instanceof Element ? event.target.closest('button')?.getAttribute('data-kind') : null;
+  if(kind!=='bed'&&kind!=='desk'&&kind!=='chair')return;
+  if(room.items.length>=24){storage.textContent='The planner supports up to 24 pieces.';return;}
+  let n=1; while(room.items.some(item=>item.id===kind+'-'+n))n++;
+  const added=makeItem(kind as RoomKind,kind+'-'+n);
+  if(n>1)added.name+=' '+n;
+  room.items.push(added);
+  save(); select(added.id);
+});
+itemForm.addEventListener('submit',event=>{
+  event.preventDefault();
+  const item=selectedItem(), name=input('piece-name').value.trim();
+  if(!item)return;
+  if(!name){storage.textContent='Enter a name for the piece.';return;}
+  item.name=name;
+  for(const field of ['width','depth','height','x','z'] as const) item[field]=input('piece-'+field).valueAsNumber;
+  item.rotated=input('piece-rotated').checked;
+  save(); refresh();
+});
+element<HTMLButtonElement>('remove-piece').addEventListener('click',()=>{
+  room.items=room.items.filter(o=>o.id!==selected);
+  save();
+  if(room.items[0])select(room.items[0].id,true);
+  else{ selected=null; placing=false; refresh(); }
+});
+placeButton.addEventListener('click',()=>{placing=!placing;refresh();});
+refresh();

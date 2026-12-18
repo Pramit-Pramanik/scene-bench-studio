@@ -22,8 +22,8 @@ export const structureMarkup=`
       <ul id="opening-list" class="opening-list"></ul>
       <form id="opening-form">
         <div class="room-fields structure-fields">
-          <label>Kind<select id="opening-kind"><option value="door">Door</option><option value="window">Window</option></select></label>
-          <label>Wall<select id="opening-wall">${roomWalls.map(wall=>`<option value="${wall}">${title(wall)}</option>`).join('')}</select></label>
+          <label>Kind<select id="opening-kind" aria-label="Kind"><option value="door">Door</option><option value="window">Window</option></select></label>
+          <label>Wall<select id="opening-wall" aria-label="Wall">${roomWalls.map(wall=>`<option value="${wall}">${title(wall)}</option>`).join('')}</select></label>
           <label>Offset (cm)<input id="opening-offset" type="number" min="0" max="1200" value="0" required></label>
           <label>Opening width (cm)<input id="opening-width" type="number" min="35" max="300" value="85" required></label>
           <label id="hinge-field">Door hinge<select id="opening-hinge"><option value="start">Near start</option><option value="end">Near end</option></select></label>

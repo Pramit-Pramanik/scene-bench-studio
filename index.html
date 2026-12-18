@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="A small browser 3D modeller, built a milestone at a time.">
+    <title>Scene Bench</title>
+  </head>
+  <body>
+    <main class="bench">
+      <header class="mast">
+        <div><h1>Scene Bench<span aria-hidden="true">.</span></h1>
+        <p>Two shapes, one scene. Move the camera to see how they sit in space.</p></div>
+        <p class="stage">01 <span>Viewer</span></p>
+      </header>
+
+      <section class="workbench" aria-labelledby="viewport-title">
+        <div class="viewport-panel">
+          <div class="bar">
+            <h2 id="viewport-title">Perspective</h2>
+            <button id="reset" type="button" disabled>Reset camera</button>
+          </div>
+          <div id="viewport" class="viewport" role="img" aria-label="3D preview of a blue cube and an apricot sphere on a ground grid." data-state="loading">
+            <p id="fallback" class="fallback" hidden></p>
+          </div>
+          <p class="hint">Drag to orbit <span aria-hidden="true">·</span> Scroll or pinch to zoom</p>
+        </div>
+        <aside class="scene-panel" aria-labelledby="scene-title">
+          <h2 id="scene-title">Scene</h2>
+          <ul id="objects"></ul>
+          <p>Orbiting moves the camera, not the objects. Both shapes stay fixed on the ground grid.</p>
+        </aside>
+      </section>
+      <noscript><p>Turn on JavaScript to use the 3D viewer.</p></noscript>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

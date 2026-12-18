@@ -42,6 +42,7 @@ export function measuredGaps(room:Room,id:string):Gap[] {
     {label:'north wall',width:a.z0,from:[x,a.z0],to:[x,0]},
     {label:'south wall',width:room.depth-a.z1,from:[x,a.z1],to:[x,room.depth]},
   ];
+  const blocked=[false,false,false,false];
   function prefer(side:number,label:string,width:number,from:Point,to:Point) {
     if(width>=0&&width<nearest[side]!.width)nearest[side]={label,width,from,to};
   }
@@ -51,15 +52,19 @@ export function measuredGaps(room:Room,id:string):Gap[] {
     const lowerZ=Math.max(a.z0,b.z0), upperZ=Math.min(a.z1,b.z1);
     const lowerX=Math.max(a.x0,b.x0), upperX=Math.min(a.x1,b.x1);
     if(lowerZ<upperZ) {
+      if(b.x0<a.x0&&b.x1>a.x0)blocked[0]=true;
+      if(b.x0<a.x1&&b.x1>a.x1)blocked[1]=true;
       const centre=(lowerZ+upperZ)/2;
       prefer(0,other.name,a.x0-b.x1,[a.x0,centre],[b.x1,centre]);
       prefer(1,other.name,b.x0-a.x1,[a.x1,centre],[b.x0,centre]);
     }
     if(lowerX<upperX) {
+      if(b.z0<a.z0&&b.z1>a.z0)blocked[2]=true;
+      if(b.z0<a.z1&&b.z1>a.z1)blocked[3]=true;
       const centre=(lowerX+upperX)/2;
       prefer(2,other.name,a.z0-b.z1,[centre,a.z0],[centre,b.z1]);
       prefer(3,other.name,b.z0-a.z1,[centre,a.z1],[centre,b.z0]);
     }
   }
-  return nearest.filter(gap=>gap.width>0);
+  return nearest.filter((gap,side)=>gap.width>0&&!blocked[side]);
 }

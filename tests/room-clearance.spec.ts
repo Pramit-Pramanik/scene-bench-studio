@@ -27,6 +27,14 @@ test('mirrored walls use the current rotated footprint',()=>{
   expect(doorConflicts(room)).toHaveLength(0);
 });
 
+test('an overlapping piece hides the gap behind the blocked face',()=>{
+  const piece={...makeItem('block','block-selected'),x:100,z:100,width:50,depth:60};
+  const blocker={...piece,id:'block-crossing',x:140,width:30};
+  const farther={...piece,id:'block-far',name:'Far piece',x:190,width:30};
+  const room={width:340,depth:290,items:[piece,blocker,farther]};
+  expect(measuredGaps(room,piece.id).some(gap=>gap.label==='Far piece'||gap.label==='east wall')).toBe(false);
+});
+
 test('a gap is measured to the nearest facing piece, not diagonally',()=>{
   const chair={...makeItem('chair','chair-1'),x:50,z:50};
   const shelf={...makeItem('cabinet','cabinet-1'),name:'Shelf',x:155,z:65,width:40};

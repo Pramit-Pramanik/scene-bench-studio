@@ -162,7 +162,9 @@ test('doors and windows can be positioned, edited, and saved without losing a la
 
 test('gap checks report measured space from selected furniture without altering its position',async({page})=>{
   await page.goto('/?view=room');
+  await page.locator('#piece-width').fill('155');
   await page.getByRole('button',{name:'Check gaps'}).click();
+  await expect(page.locator('#piece-width')).toHaveValue('155');
   await expect(page.locator('#gap-summary')).toContainText('Desk 45 cm');
   await expect(page.locator('.plan-gaps text')).toHaveCount(4);
   await page.getByLabel('Target gap (cm)').fill('40');

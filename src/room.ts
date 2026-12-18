@@ -253,6 +253,7 @@ function draw(bad: ReadonlySet<string>, blockedDoors:ReadonlySet<string>, gaps:R
       if (!item || !matrix) return;
       const point = new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
       item.x = snapOffset(point.x); item.z = snapOffset(point.y);
+      syncOffsets(item);
       placing = false;
       save(); refresh();
     } else {
@@ -341,7 +342,7 @@ window.addEventListener('pointerup', event=>{
   if (gesture.active && inside) {
     gesture.item.x=x; gesture.item.z=z;
     if(gesture.addition)room.items.push(gesture.item);
-    save(); select(gesture.item.id);
+    save(); select(gesture.item.id); syncOffsets(gesture.item);
   }
 });
 window.addEventListener('resize',()=>{if(drag)clearDrag(drag);});
@@ -355,7 +356,7 @@ window.addEventListener('keydown',event=>{
   if(event.key==='Escape' && drag)clearDrag(drag);
 });
 
-function refresh() {
+function refresh(syncFields=false) {
   const item = selectedItem();
   const floor=roomFloors[room.floorFinish??'oak'];
   element('floor-area').textContent=(room.width*room.depth/10000).toFixed(2)+' m² interior floor area';
@@ -371,6 +372,8 @@ function refresh() {
     !gaps.length?'No positive facing gap found for '+item.name+'.':
     narrow.length ? `${item.name}: ${narrow.map(gap=>gap.label+' '+gap.width+' cm').join(' · ')}. Below ${gapTarget} cm.` :
     `${item.name}: smallest measured gap ${gaps[0]!.width} cm.`;
+  if(item && issues.overlaps.some(pair=>pair.includes(item.id)))
+    element('gap-summary').textContent+=' Overlapping furniture may hide blocked sides.';
   element('gap-controls').hidden=!checkingGaps;
   element('show-gaps').setAttribute('aria-pressed',String(checkingGaps));
   const names = new Map(room.items.map(o=>[o.id,o.name]));
@@ -401,9 +404,12 @@ function refresh() {
   element<HTMLButtonElement>('rotate-piece').disabled=!item;
   element('piece-angle').hidden=!item;
   if(item) {
-    input('piece-name').value=item.name;
-    choice('piece-finish').value=item.finish ?? '';
-    for(const field of ['width','depth','height','x','z'] as const) input('piece-'+field).value=String(item[field]);
+    if(syncFields) {
+      input('piece-name').value=item.name;
+      choice('piece-finish').value=item.finish ?? '';
+      for(const field of ['width','depth','height'] as const) input('piece-'+field).value=String(item[field]);
+      syncOffsets(item);
+    }
     element('piece-angle').textContent = (item.turns * 90) + '°';
   }
   placeButton.disabled=!item;
@@ -415,8 +421,13 @@ function refresh() {
   } else draw(bad,blockedDoors,gaps);
 }
 
+function syncOffsets(item:RoomItem) {
+  input('piece-x').value=String(item.x);
+  input('piece-z').value=String(item.z);
+}
 function select(id:string, focus=false) {
-  selected=id; placing=false; refresh();
+  const changed=selected!==id;
+  selected=id; placing=false; refresh(changed);
   if(focus) furnitureList.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus();
 }
 
@@ -524,7 +535,7 @@ itemForm.addEventListener('submit',event=>{
   if(isRoomFinish(finish))item.finish=finish;
   else delete item.finish;
   for(const field of ['width','depth','height','x','z'] as const) item[field]=input('piece-'+field).valueAsNumber;
-  save(); refresh();
+  save(); refresh(true);
 });
 element<HTMLButtonElement>('rotate-piece').addEventListener('click',()=>{
   const item = selectedItem();
@@ -567,7 +578,7 @@ perspectiveButton.addEventListener('click',async()=>{
           const item=room.items.find(piece=>piece.id===id);
           if(!item)return;
           item.x=x; item.z=z;
-          save(); select(id);
+          save(); select(id); syncOffsets(item);
         },
       });
       preview.setTheme(darkTheme);
@@ -590,4 +601,4 @@ cameraViews.addEventListener('click',event=>{
   const view=event.target instanceof Element ? event.target.closest('button')?.getAttribute('data-camera') : null;
   if(view==='isometric'||view==='top'||view==='front'||view==='focus')preview?.setView(view);
 });
-refresh();
+refresh(true);

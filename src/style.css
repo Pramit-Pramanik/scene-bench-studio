@@ -40,3 +40,19 @@ button { font: inherit; }
   .mast { align-items: start; }
   .stage span { display: none; }
 }
+
+#objects button { width: 100%; display: flex; align-items: center; gap: 9px; min-height: 40px; border: 1px solid transparent; padding: 5px 7px; border-radius: 6px; color: #253041; background: none; text-align: left; cursor: pointer; }
+#objects button[aria-pressed="true"] { background: #e7edf5; border-color: #5a7192; font-weight: 650; }
+#objects button:disabled { opacity: .65; cursor: default; }
+#objects li { padding: 3px 0; }
+.scene-panel button:focus-visible, .scene-panel input:focus-visible { outline: 2px solid #365c8f; outline-offset: 2px; }
+#transform { margin-top: 16px; border-top: 1px solid #c9c5bb; padding-top: 12px; }
+#transform h3 { margin: 0 0 10px; font-size: .96rem; }
+#transform fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+#transform legend, #transform label { color: #394858; font-size: .78rem; }
+.axes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 5px; }
+#transform input { width: 100%; min-width: 0; font: inherit; min-height: 34px; display: block; background: #fffdf8; border: 1px solid #8994a0; border-radius: 4px; padding: 3px; color: #223044; }
+.scale-label { display: block; margin-top: 9px; }
+#transform .limit { font-size: .75rem; margin-top: 6px; }
+.apply { width: 100%; margin-top: 9px; min-height: 44px; border: 0; border-radius: 5px; background: #273750; color: white; cursor: pointer; font-size: .88rem; }
+@media (min-width: 681px) { .workbench { grid-template-columns: minmax(0, 1fr) 220px; } }

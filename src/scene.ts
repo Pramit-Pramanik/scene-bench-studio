@@ -27,13 +27,14 @@ export function createScene() {
     cube: new BoxGeometry(1.3, 1.3, 1.3),
     sphere: new SphereGeometry(0.72, 32, 24),
   };
-  for (const item of primitives) {
+  const meshes = primitives.map(item => {
     const material = new MeshStandardMaterial({ color: item.color, roughness: 0.65 });
     const mesh = new Mesh(geometry[item.shape], material);
     mesh.name = item.name;
     const [x, y, z] = item.location;
     mesh.position.set(x, y, z);
     scene.add(mesh);
-  }
-  return scene;
+    return mesh;
+  });
+  return { scene, meshes };
 }

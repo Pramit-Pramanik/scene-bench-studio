@@ -62,6 +62,9 @@ test('explains unavailable WebGL and disables camera controls', async ({ page })
     } as typeof original;
   });
   await page.goto('/');
-  await expect(page.getByRole('status')).toContainText('could not start WebGL');
+  await expect(page.locator('#viewport')).toHaveAttribute('data-state', 'unavailable');
+  await expect(page.locator('#fallback')).toBeVisible();
+  await expect(page.locator('#fallback')).toHaveAttribute('role', 'status');
+  await expect(page.locator('#fallback')).toContainText('could not start WebGL');
   await expect(page.getByRole('button', { name: 'Reset camera' })).toBeDisabled();
 });

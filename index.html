@@ -10,8 +10,8 @@
     <main class="bench">
       <header class="mast">
         <div><h1>Scene Bench<span aria-hidden="true">.</span></h1>
-        <p>Select a shape to edit it. Drag the view to orbit.</p></div>
-        <p class="stage">02 <span>Object editing</span></p>
+        <p>Build with simple shapes, then arrange them on the stage.</p></div>
+        <p class="stage">03 <span>Scene hierarchy</span></p>
       </header>
 
       <section class="workbench" aria-labelledby="viewport-title">
@@ -20,27 +20,34 @@
             <h2 id="viewport-title">Perspective</h2>
             <button id="reset" type="button" disabled>Reset camera</button>
           </div>
-          <div id="viewport" class="viewport" role="img" aria-label="3D preview of a blue cube and an apricot sphere on a ground grid." data-state="loading">
+          <div id="viewport" class="viewport" role="img" aria-label="Three-dimensional scene and ground grid." data-state="loading">
             <p id="fallback" class="fallback" hidden></p>
           </div>
           <p class="hint">Click or tap to select <span aria-hidden="true">·</span> Drag to orbit <span aria-hidden="true">·</span> Scroll or pinch to zoom</p>
         </div>
         <aside class="scene-panel" aria-labelledby="scene-title">
           <h2 id="scene-title">Scene</h2>
-          <ul id="objects"></ul>
+          <div class="scene-actions" aria-label="Scene commands">
+            <button id="add-cube" type="button" disabled>Add cube</button>
+            <button id="add-sphere" type="button" disabled>Add sphere</button>
+            <button id="group" type="button" disabled>Group checked</button>
+            <button id="ungroup" type="button" disabled>Ungroup selected</button>
+          </div>
+          <p class="tree-hint">Select a row to edit it. Check sibling rows to group them.</p>
+          <ul id="objects" class="scene-tree"></ul>
           <p id="selection-message" role="status">Select a shape to edit it.</p>
           <form id="transform" hidden aria-labelledby="transform-title">
             <h3 id="transform-title">Transform</h3>
             <fieldset>
-              <legend>Position in scene units</legend>
+              <legend>Position relative to parent</legend>
               <div class="axes">
-                <label>X <input type="number" id="position-x" min="-10" max="10" step="any" required></label>
-                <label>Y <input type="number" id="position-y" min="-10" max="10" step="any" required></label>
-                <label>Z <input type="number" id="position-z" min="-10" max="10" step="any" required></label>
+                <label>X <input type="number" id="position-x" min="-1000000" max="1000000" step="any" required></label>
+                <label>Y <input type="number" id="position-y" min="-1000000" max="1000000" step="any" required></label>
+                <label>Z <input type="number" id="position-z" min="-1000000" max="1000000" step="any" required></label>
               </div>
             </fieldset>
-            <label class="scale-label">Uniform scale <input type="number" id="scale" min="0.25" max="4" step="any" required></label>
-            <p class="limit">Position: −10 to 10. Scale: 0.25 to 4.</p>
+            <label class="scale-label">Uniform scale <input type="number" id="scale" min="0.000001" max="10000" step="any" required></label>
+            <p class="limit">Scale affects all three axes equally.</p>
             <button class="apply" type="submit">Apply transform</button>
             <button class="ground" type="submit" id="ground">Apply &amp; ground</button>
           </form>

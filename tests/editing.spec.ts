@@ -84,13 +84,14 @@ test.describe('touch and high-DPI pointer coordinates', () => {
 test('an overlap picks the front shape rather than scene-list order', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#viewport')).toHaveAttribute('data-state', 'ready');
-  const target = await pointOn(page, [-1.05, .65, 0]);
   await page.getByRole('button', { name: 'Sphere', exact: true }).click();
   await page.getByRole('spinbutton', { name: 'X', exact: true }).fill('1.625');
   await page.getByRole('spinbutton', { name: 'Y', exact: true }).fill('1.925');
   await page.getByRole('spinbutton', { name: 'Z', exact: true }).fill('3.1');
   await page.getByRole('button', { name: 'Apply transform' }).click();
   await page.getByRole('button', { name: 'Cube', exact: true }).click();
+  await page.locator('#viewport canvas').scrollIntoViewIfNeeded();
+  const target = await pointOn(page, [-1.05, .65, 0]);
   await page.mouse.click(target.x, target.y);
   await expect(page.getByRole('button', { name: 'Sphere', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });

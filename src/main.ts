@@ -1,8 +1,10 @@
 import './style.css';
-import { Box3, BoxHelper, Color, PerspectiveCamera, Raycaster, WebGLRenderer, type Mesh } from 'three';
+import { Box3, BoxHelper, Color, PerspectiveCamera, Raycaster, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createScene, primitives } from './scene';
+import { createScene, shapeColors } from './scene';
 import { bindPicking, pickMesh } from './picking';
+import { addShape, checkedScene, groundNode, groupSiblings, initialScene, locate, ungroupNode } from './scene-model';
+import type { SceneDocument, SceneNodeSpec } from './scene-format';
 
 function byId<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -21,23 +23,10 @@ const xInput = byId<HTMLInputElement>('position-x');
 const yInput = byId<HTMLInputElement>('position-y');
 const zInput = byId<HTMLInputElement>('position-z');
 const scaleInput = byId<HTMLInputElement>('scale');
-const buttons: HTMLButtonElement[] = [];
-
-for (const primitive of primitives) {
-  const row = document.createElement('li');
-  const swatch = document.createElement('span');
-  swatch.className = 'swatch ' + primitive.shape;
-  swatch.style.background = '#' + primitive.color.toString(16).padStart(6, '0');
-  swatch.setAttribute('aria-hidden', 'true');
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.disabled = true;
-  button.setAttribute('aria-pressed', 'false');
-  button.append(swatch, primitive.name);
-  row.append(button);
-  objects.append(row);
-  buttons.push(button);
-}
+const addCube = byId<HTMLButtonElement>('add-cube');
+const addSphere = byId<HTMLButtonElement>('add-sphere');
+const groupButton = byId<HTMLButtonElement>('group');
+const ungroupButton = byId<HTMLButtonElement>('ungroup');
 
 function showUnavailable(message: string) {
   viewport.dataset.state = 'unavailable';
@@ -46,13 +35,10 @@ function showUnavailable(message: string) {
   fallback.textContent = message;
   fallback.hidden = false;
   fallback.setAttribute('role', 'status');
-  reset.disabled = true;
   form.hidden = true;
   selectionStatus.hidden = true;
-  for (const button of buttons) {
-    button.disabled = true;
-    button.setAttribute('aria-pressed', 'false');
-  }
+  for (const b of [reset, addCube, addSphere, groupButton, ungroupButton]) b.disabled = true;
+  for (const input of objects.querySelectorAll('button, input')) input.setAttribute('disabled', '');
 }
 
 function start() {
@@ -64,7 +50,8 @@ function start() {
     return;
   }
 
-  const { scene, meshes } = createScene();
+  const view = createScene();
+  const { scene } = view;
   scene.background = new Color(0x172538);
   renderer.domElement.setAttribute('aria-hidden', 'true');
   viewport.prepend(renderer.domElement);
@@ -92,66 +79,136 @@ function start() {
     render();
   };
 
-  let selected: Mesh | null = null;
+  let documentState = structuredClone(initialScene);
+  let selected: string | null = null;
   let outline: BoxHelper | null = null;
+  const checked = new Set<string>();
+  const treeButtons = new Map<string, HTMLButtonElement>();
   const ray = new Raycaster();
-  const select = (mesh: Mesh | null) => {
-    if (outline) {
-      scene.remove(outline);
-      outline.dispose();
-      outline = null;
+
+  const removeOutline = () => {
+    if (outline) { scene.remove(outline); outline.dispose(); outline = null; }
+  };
+  const syncActions = () => {
+    groupButton.disabled = checked.size < 2;
+    ungroupButton.disabled = !selected || locate(documentState.nodes, selected)?.node.kind !== 'group';
+  };
+  const select = (id: string | null, note?: string) => {
+    removeOutline();
+    const node = id ? locate(documentState.nodes, id)?.node : undefined;
+    selected = node?.id ?? null;
+    for (const [key, button] of treeButtons) button.setAttribute('aria-pressed', String(key === selected));
+    form.hidden = !node;
+    selectionStatus.textContent = note ?? (node ? node.name + ' selected.' : 'Select a shape to edit it.');
+    if (node) {
+      const obj = view.byId.get(node.id);
+      if (obj && !new Box3().setFromObject(obj).isEmpty()) {
+        outline = new BoxHelper(obj, 0xf2d17a);
+        scene.add(outline);
+      }
+      formTitle.textContent = 'Edit ' + node.name.toLowerCase();
+      xInput.value = String(node.position[0]);
+      yInput.value = String(node.position[1]);
+      zInput.value = String(node.position[2]);
+      scaleInput.value = String(node.scale);
     }
-    selected = mesh;
-    buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(mesh !== null && meshes[i] === mesh)));
-    form.hidden = !mesh;
-    selectionStatus.textContent = mesh ? mesh.name + ' selected.' : 'Select a shape to edit it.';
-    if (mesh) {
-      outline = new BoxHelper(mesh, 0xf2d17a);
-      scene.add(outline);
-      formTitle.textContent = 'Edit ' + mesh.name.toLowerCase();
-      xInput.value = String(mesh.position.x);
-      yInput.value = String(mesh.position.y);
-      zInput.value = String(mesh.position.z);
-      scaleInput.value = String(mesh.scale.x);
-    }
+    syncActions();
     render();
   };
-  buttons.forEach((button, index) => {
-    button.disabled = false;
-    button.addEventListener('click', () => select(meshes[index] ?? null));
+
+  const fillTree = (nodes: SceneNodeSpec[], list: HTMLUListElement) => {
+    for (const node of nodes) {
+      const li = document.createElement('li');
+      const row = document.createElement('div');
+      row.className = 'tree-row';
+      const check = document.createElement('input');
+      check.type = 'checkbox';
+      check.checked = checked.has(node.id);
+      check.setAttribute('aria-label', 'Include ' + node.name + ' in group');
+      check.addEventListener('change', () => {
+        if (check.checked) checked.add(node.id); else checked.delete(node.id);
+        syncActions();
+      });
+      const button = document.createElement('button');
+      button.type = 'button';
+      const mark = document.createElement('span');
+      mark.className = 'swatch ' + node.kind;
+      mark.style.background = '#' + shapeColors[node.kind].toString(16).padStart(6, '0');
+      mark.setAttribute('aria-hidden', 'true');
+      button.append(mark, node.name);
+      button.addEventListener('click', () => select(node.id));
+      treeButtons.set(node.id, button);
+      row.append(check, button);
+      li.append(row);
+      if (node.children?.length) {
+        const nested = document.createElement('ul');
+        fillTree(node.children, nested);
+        li.append(nested);
+      }
+      list.append(li);
+    }
+  };
+
+  const replace = (doc: SceneDocument, id: string | null, note: string, topology: boolean) => {
+    removeOutline();
+    documentState = doc;
+    view.apply(doc);
+    if (topology) {
+      checked.clear();
+      treeButtons.clear();
+      objects.replaceChildren();
+      fillTree(doc.nodes, objects);
+    }
+    select(id, note);
+    if (topology && id) treeButtons.get(id)?.focus();
+  };
+  const edit = (operation: (draft: SceneDocument) => { id: string | null; note: string }, topology = false) => {
+    if (viewport.dataset.state !== 'ready') return;
+    try {
+      const draft = structuredClone(documentState);
+      const outcome = operation(draft);
+      replace(checkedScene(draft), outcome.id, outcome.note, topology);
+    } catch (error) {
+      selectionStatus.textContent = error instanceof Error ? error.message : 'Could not edit the scene.';
+    }
+  };
+
+  addCube.addEventListener('click', () => edit(d => ({ id: addShape(d, 'cube'), note: 'Cube added.' }), true));
+  addSphere.addEventListener('click', () => edit(d => ({ id: addShape(d, 'sphere'), note: 'Sphere added.' }), true));
+  groupButton.addEventListener('click', () => edit(d => ({ id: groupSiblings(d, checked), note: 'Nodes grouped without moving.' }), true));
+  ungroupButton.addEventListener('click', () => {
+    if (selected) edit(d => ({ id: ungroupNode(d, selected!), note: 'Group removed; children kept their world positions.' }), true);
   });
   bindPicking(renderer.domElement, (x, y) => {
-    if (viewport.dataset.state === 'ready') {
-      scene.updateMatrixWorld(true);
-      select(pickMesh(ray, camera, meshes, x, y, renderer.domElement.getBoundingClientRect()));
-    }
+    if (viewport.dataset.state !== 'ready') return;
+    scene.updateMatrixWorld(true);
+    const hit = pickMesh(ray, camera, view.meshes, x, y, renderer.domElement.getBoundingClientRect());
+    select(hit?.userData.sceneId ?? null);
   });
   form.addEventListener('submit', event => {
     event.preventDefault();
-    if (!selected || viewport.dataset.state !== 'ready' || !form.reportValidity()) return;
-    selected.position.set(xInput.valueAsNumber, yInput.valueAsNumber, zInput.valueAsNumber);
-    selected.scale.setScalar(scaleInput.valueAsNumber);
-    const ground = (event as SubmitEvent).submitter?.id === 'ground';
-    if (ground) {
-      // Meshes are direct scene children in this milestone: local Y is world Y.
-      const minY = new Box3().setFromObject(selected).min.y;
-      selected.position.y = Math.round((selected.position.y - minY) * 1e6) / 1e6;
-      yInput.value = String(selected.position.y);
-    }
-    outline?.update();
-    render();
-    selectionStatus.textContent = ground ? selected.name + ' placed on the grid.' : selected.name + ' updated.';
+    if (!selected || !form.reportValidity()) return;
+    edit(draft => {
+      const result = locate(draft.nodes, selected!);
+      if (!result) throw new Error('Select a node first.');
+      const { node, parent } = result;
+      node.position = [xInput.valueAsNumber, yInput.valueAsNumber, zInput.valueAsNumber];
+      node.scale = scaleInput.valueAsNumber;
+      const ground = event.submitter?.id === 'ground';
+      if (ground) groundNode(node, parent);
+      return { id: node.id, note: ground ? node.name + ' placed on the grid.' : node.name + ' updated.' };
+    });
   });
+
   controls.addEventListener('change', render);
-  reset.addEventListener('click', () => {
-    controls.reset();
-    render();
-  });
+  reset.addEventListener('click', () => { controls.reset(); render(); });
   const observer = new ResizeObserver(resize);
   observer.observe(viewport);
-  resize();
+
   viewport.dataset.state = 'ready';
-  reset.disabled = false;
+  reset.disabled = addCube.disabled = addSphere.disabled = false;
+  replace(documentState, null, 'Select a shape to edit it.', true);
+  resize();
 
   renderer.domElement.addEventListener('webglcontextlost', () => {
     controls.dispose();

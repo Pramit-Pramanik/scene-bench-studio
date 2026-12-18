@@ -57,3 +57,15 @@ button { font: inherit; }
 .apply { width: 100%; margin-top: 9px; min-height: 44px; border: 0; border-radius: 5px; background: #273750; color: white; cursor: pointer; font-size: .88rem; }
 @media (min-width: 681px) { .workbench { grid-template-columns: minmax(0, 1fr) 220px; } }
 .ground { width: 100%; margin-top: 6px; min-height: 44px; border: 1px solid #8897aa; border-radius: 5px; background: transparent; color: #273750; cursor: pointer; font-size: .88rem; }
+
+.scene-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin: 11px 0; }
+.scene-actions button { min-height: 42px; border: 1px solid #8994a0; border-radius: 5px; background: #fffdf8; color: #24364d; font-size: .78rem; line-height: 1.2; padding: 4px; cursor: pointer; }
+.scene-actions button:disabled { opacity: .55; cursor: default; }
+.scene-panel .tree-hint { font-size: .77rem; margin-top: 6px; }
+#objects li { display: block; }
+#objects ul { margin: 3px 0 0 13px; padding-left: 6px; border-left: 1px solid #c9c5bb; }
+.tree-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 3px; }
+.tree-row input { width: 17px; height: 17px; accent-color: #365c8f; }
+#objects button { overflow-wrap: anywhere; }
+.scene-tree { max-height: 235px; overflow: auto; }
+@media (min-width: 681px) { .workbench { grid-template-columns: minmax(0, 1fr) 247px; } }

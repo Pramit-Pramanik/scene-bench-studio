@@ -1,5 +1,43 @@
 export interface RoomItem {id:string; name:string; width:number; depth:number; height:number; x:number; z:number; turns:number; kind?:RoomKind; finish?:RoomFinish}
-export interface Room {width:number; depth:number; items:RoomItem[]}
+export interface Room {
+  width:number; depth:number; items:RoomItem[];
+  openings?:RoomOpening[]; wallHeight?:number; floorFinish?:FloorFinish; wallFinish?:WallFinish;
+}
+export const roomWalls=['north','east','south','west'] as const;
+export type RoomWall=typeof roomWalls[number];
+export interface RoomOpening {
+  id:string; kind:'door'|'window'; wall:RoomWall; offset:number; width:number; hinge:'start'|'end';
+}
+export const roomFloors={
+  oak:{name:'Honey oak',light:0xb99d77,dark:0x756047,plan:'#f3d9b7',night:'#624b35'},
+  tile:{name:'Warm limestone',light:0xd6c7ae,dark:0x8d7d67,plan:'#efe5d2',night:'#534b41'},
+  slate:{name:'Slate',light:0x778084,dark:0x4b5158,plan:'#d5dcde',night:'#3e4851'},
+} as const;
+export type FloorFinish=keyof typeof roomFloors;
+export const roomPaints={plaster:{name:'Ivory plaster',color:0xf0e1c8},clay:{name:'Clay',color:0xc78568},sage:{name:'Sage',color:0xa0a58a}} as const;
+export type WallFinish=keyof typeof roomPaints;
+export function isRoomWall(value:unknown):value is RoomWall {
+  return typeof value==='string' && (roomWalls as readonly string[]).includes(value);
+}
+export function wallLength(room:Pick<Room,'width'|'depth'>,wall:RoomWall):number {
+  return wall==='north'||wall==='south' ? room.width : room.depth;
+}
+export function wallPoint(room:Pick<Room,'width'|'depth'>,wall:RoomWall,along:number,inside=0):[number,number] {
+  switch(wall) {
+    case 'north': return [along,inside];
+    case 'south': return [along,room.depth-inside];
+    case 'west': return [inside,along];
+    case 'east': return [room.width-inside,along];
+  }
+}
+export function openingError(room:Pick<Room,'width'|'depth'>,openings:RoomOpening[],opening:RoomOpening):string|null {
+  if(opening.offset<0 || opening.offset+opening.width>wallLength(room,opening.wall))
+    return 'The opening extends beyond its wall. Reduce its offset or width.';
+  if(openings.some(other=>other.id!==opening.id && other.wall===opening.wall &&
+      other.offset<opening.offset+opening.width && opening.offset<other.offset+other.width))
+    return 'This opening overlaps another door or window on that wall.';
+  return null;
+}
 export const roomKinds = ['bed','desk','chair','sofa','cabinet','block'] as const;
 export type RoomKind = typeof roomKinds[number];
 export const roomFinishes = {linen:'#dbb995',clay:'#bd7155',olive:'#879468',walnut:'#87624c'} as const;
@@ -65,7 +103,7 @@ export function parseRoom(json:string):Room|null {
   let value:unknown;
   try { value=JSON.parse(json); } catch { return null; }
   if (!record(value)) return null;
-  const {width,depth,items}=value;
+  const {width,depth,items,openings,wallHeight,floorFinish,wallFinish}=value;
   if (!whole(width,100,1200) || !whole(depth,100,1200) || !Array.isArray(items) || items.length>24) return null;
   const clean:RoomItem[]=[];
   const ids=new Set<string>();
@@ -82,5 +120,25 @@ export function parseRoom(json:string):Room|null {
     clean.push({id,name,width,depth,height,x,z,turns:angle,
       ...(kind !== undefined ? {kind} : {}), ...(finish !== undefined ? {finish} : {})});
   }
-  return {width,depth,items:clean};
+  if(wallHeight!==undefined && !whole(wallHeight,210,360))return null;
+  if(floorFinish!==undefined && (typeof floorFinish!=='string'||!Object.hasOwn(roomFloors,floorFinish)))return null;
+  if(wallFinish!==undefined && (typeof wallFinish!=='string'||!Object.hasOwn(roomPaints,wallFinish)))return null;
+  const structure:RoomOpening[]=[];
+  if(openings!==undefined) {
+    if(!Array.isArray(openings)||openings.length>12)return null;
+    for(const opening of openings as unknown[]) {
+      if(!record(opening))return null;
+      const {id,kind,wall,offset,width:span,hinge}=opening;
+      if(typeof id!=='string'||!/^opening-[1-9]\d{0,2}$/.test(id)||structure.some(entry=>entry.id===id) ||
+        (kind!=='door'&&kind!=='window')||!isRoomWall(wall)||!whole(offset,0,1200)||!whole(span,35,300) ||
+        (hinge!=='start'&&hinge!=='end'))return null;
+      const entry:RoomOpening={id,kind,wall,offset,width:span,hinge};
+      if(openingError({width,depth},structure,entry))return null;
+      structure.push(entry);
+    }
+  }
+  return {width,depth,items:clean,
+    ...(openings!==undefined ? {openings:structure} : {}), ...(wallHeight!==undefined ? {wallHeight} : {}),
+    ...(floorFinish!==undefined ? {floorFinish:floorFinish as FloorFinish} : {}),
+    ...(wallFinish!==undefined ? {wallFinish:wallFinish as WallFinish} : {})};
 }

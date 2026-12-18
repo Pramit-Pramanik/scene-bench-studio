@@ -32,6 +32,15 @@ test('custom shape and finish round-trip without inferring them from the name',(
   expect(parseRoom(JSON.stringify({...plan,items:[{...piece,kind:'unrecognized'}]}))).toBeNull();
   expect(parseRoom(JSON.stringify({...plan,items:[{...piece,finish:'invalid'}]}))).toBeNull();
 });
+test('room structure persists with valid measured openings and rejects invalid overlaps',()=>{
+  const door={id:'opening-1',kind:'door',wall:'south',offset:230,width:85,hinge:'start'} as const;
+  const window={id:'opening-2',kind:'window',wall:'north',offset:20,width:120,hinge:'start'} as const;
+  const layout={...initialRoom,openings:[door,window],wallHeight:265,floorFinish:'tile',wallFinish:'sage'};
+  expect(parseRoom(JSON.stringify(layout))).toEqual(layout);
+  expect(parseRoom(JSON.stringify({...layout,openings:[door,{...window,wall:'south',offset:225}]}))).toBeNull();
+  expect(parseRoom(JSON.stringify({...layout,openings:[{...door,offset:270}]}))).toBeNull();
+  expect(parseRoom(JSON.stringify({...layout,openings:[{...door,wall:'west',offset:200,width:90}]}))).not.toBeNull();
+});
 test('stored plans validate exact integer centimetres, item limits and unique IDs',()=>{
   expect(parseRoom(JSON.stringify(initialRoom))).toEqual(initialRoom);
   expect(parseRoom(JSON.stringify({...initialRoom,width:340.5}))).toBeNull();

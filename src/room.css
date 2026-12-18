@@ -36,3 +36,7 @@
 .item-detail { border-top:1px solid #ded6c9; }
 @media (max-width:780px) { .room-layout { grid-template-columns: minmax(0,1fr); } }
 @media (prefers-reduced-motion: no-preference) { .room button { transition: background-color .16s, border-color .16s; } }
+.room-modes,.camera-views { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.room-perspective { height:clamp(280px,46vw,510px); background:#162334; }
+.camera-views { padding:9px 14px; background:#eff4f3; border-bottom:1px solid #cbd5d1; }
+.room [hidden] { display:none!important; }

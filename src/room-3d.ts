@@ -1,0 +1,223 @@
+import * as THREE from 'three';
+import { Easing, Tween } from '@tweenjs/tween.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import type { Room } from './room-model';
+import { footprint } from './room-model';
+import { makeFurniture } from './room-furniture';
+
+type RoomView = 'isometric' | 'top' | 'front' | 'focus';
+
+const metres = (centimetres: number) => centimetres / 100;
+
+export function createRoomPreview(host: HTMLDivElement) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setClearColor(0x162334);
+  renderer.shadowMap.enabled = true;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.domElement.setAttribute('role', 'img');
+  renderer.domElement.setAttribute('aria-label', 'Perspective room preview. Furniture and dimensions can be edited in the room planner controls.');
+  renderer.domElement.style.cssText = 'display:block;width:100%;height:100%;touch-action:none';
+  host.replaceChildren(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(44, 1, 0.03, 180);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = false;
+  controls.minDistance = 0.25;
+  controls.maxDistance = 90;
+  controls.maxPolarAngle = Math.PI / 2 - 0.015;
+  controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+
+  const light = new THREE.DirectionalLight(0xffedda, 2.5);
+  light.position.set(-3, 7, 4);
+  light.castShadow = true;
+  light.shadow.mapSize.set(1024, 1024);
+  light.shadow.camera.near = .1;
+  light.shadow.camera.far = 65;
+  light.shadow.normalBias = .018;
+  scene.add(new THREE.HemisphereLight(0xe5efff, 0x8a7380, 1.55), light, light.target);
+
+  const floor = new THREE.Group();
+  const furniture = new THREE.Group();
+  scene.add(floor, furniture);
+  let currentBounds: string | null = null;
+  let currentRoom: Room | null = null;
+  let currentSelection: string | null = null;
+  let activeTween: Tween<{ progress: number }> | null = null;
+  let frame: number | null = null;
+
+  function render() {
+    if (currentBounds) renderer.render(scene, camera);
+  }
+
+  function clear(group: THREE.Group) {
+    const used = new Set<THREE.Material>();
+    group.traverse(object => {
+      if (object instanceof THREE.Mesh || object instanceof THREE.LineSegments) {
+        object.geometry.dispose();
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        materials.forEach(material => used.add(material));
+      }
+    });
+    for (const material of used) material.dispose();
+    group.clear();
+  }
+
+  function resize() {
+    const width = host.clientWidth;
+    const height = host.clientHeight;
+    if (!width || !height) return;
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    // Keep a usable horizontal field of view on narrow screens without resetting orbit.
+    camera.zoom = Math.min(1, camera.aspect);
+    camera.updateProjectionMatrix();
+    render();
+  }
+
+  function cancelTransition() {
+    activeTween?.stop();
+    activeTween = null;
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+  }
+
+  function cameraStart() {
+    cancelTransition();
+    host.dataset.cameraView = 'custom';
+  }
+
+  function placeCamera(view: RoomView, animate: boolean) {
+    if (!currentRoom) return;
+    const room = currentRoom;
+    const item = view === 'focus' ? room.items.find(entry => entry.id === currentSelection) : undefined;
+    const size = item ? footprint(item) : room;
+    const width = metres(size.width);
+    const depth = metres(size.depth);
+    const height = item ? metres(item.height) : Math.max(0.9, ...room.items.map(entry => metres(entry.height)));
+    const centre = item
+      ? new THREE.Vector3(metres(item.x) + width / 2, height / 2, metres(item.z) + depth / 2)
+      : new THREE.Vector3(width / 2, view === 'isometric' ? height * 0.32 : height / 2, depth / 2);
+    const directions = {
+      isometric: new THREE.Vector3(0.83, 0.72, 1),
+      top: new THREE.Vector3(0, 1, 0.025),
+      front: new THREE.Vector3(0, 0.10, 1),
+      focus: new THREE.Vector3(0.9, 0.65, 1),
+    };
+    const radius = Math.hypot(width, depth, height) / 2;
+    const distance = Math.max(1.6, radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * (item ? 1.24 : 1.12));
+    const direction = directions[view].normalize();
+    const position = centre.clone().addScaledVector(direction, distance);
+    cancelTransition();
+    host.dataset.cameraView = view;
+    if (!animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      camera.position.copy(position);
+      controls.target.copy(centre);
+      controls.update();
+      render();
+      return;
+    }
+
+    const fromTarget = controls.target.clone();
+    const fromOffset = camera.position.clone().sub(fromTarget);
+    const fromRotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), fromOffset.clone().normalize());
+    const toRotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction);
+    const rotation = new THREE.Quaternion();
+    const offset = new THREE.Vector3();
+    const fromDistance = fromOffset.length();
+    const state = { progress: 0 };
+    const move = new Tween(state).to({ progress: 1 }, 550).easing(Easing.Quadratic.InOut)
+      .onUpdate(({ progress }) => {
+        controls.target.lerpVectors(fromTarget, centre, progress);
+        rotation.slerpQuaternions(fromRotation, toRotation, progress);
+        offset.set(0, 0, 1).applyQuaternion(rotation).multiplyScalar(THREE.MathUtils.lerp(fromDistance, distance, progress));
+        camera.position.copy(controls.target).add(offset);
+        controls.update();
+        render();
+      });
+    activeTween = move;
+    move.start(performance.now());
+    function tick(now: number) {
+      if (activeTween !== move) return;
+      if (move.update(now)) frame = requestAnimationFrame(tick);
+      else {
+        activeTween = null;
+        frame = null;
+      }
+    }
+    frame = requestAnimationFrame(tick);
+  }
+
+  function drawFloor(width: number, depth: number) {
+    clear(floor);
+    const geometry = new THREE.BoxGeometry(width, 0.045, depth);
+    const base = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0xb6aa91, roughness: 0.94 }));
+    base.position.set(width / 2, -0.0225, depth / 2);
+    base.receiveShadow = true;
+    const extent = Math.hypot(width, depth);
+    light.position.set(width/2 - extent*.85, extent*1.35, depth/2 + extent*.55);
+    light.target.position.set(width/2,0,depth/2);
+    const camera = light.shadow.camera;
+    camera.left = camera.bottom = -extent;
+    camera.right = camera.top = extent;
+    camera.updateProjectionMatrix();
+    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color: 0x96abc0 }));
+    base.add(edge);
+    floor.add(base);
+  }
+
+  function update(room: Room, selected: string | null, issueIds: ReadonlySet<string>) {
+    currentRoom = room;
+    currentSelection = selected;
+    const bounds = room.width + 'x' + room.depth;
+    const width = metres(room.width);
+    const depth = metres(room.depth);
+    const boundsChanged = bounds !== currentBounds;
+    if (boundsChanged) drawFloor(width, depth);
+
+    clear(furniture);
+    for (const item of room.items) {
+      const footprintSize = footprint(item);
+      const itemWidth = metres(footprintSize.width);
+      const itemDepth = metres(footprintSize.depth);
+      const itemHeight = metres(item.height);
+      const isSelected = selected === item.id;
+      const conflict = issueIds.has(item.id);
+      const body = makeFurniture(item);
+      body.position.set(metres(item.x) + itemWidth / 2, 0, metres(item.z) + itemDepth / 2);
+      body.rotation.y = item.rotated ? Math.PI / 2 : 0;
+      body.traverse(part => {
+        if (part instanceof THREE.Mesh) { part.castShadow = true; part.receiveShadow = true; }
+      });
+      furniture.add(body);
+      if (isSelected || conflict) {
+        const outline = new THREE.BoxHelper(body, conflict ? 0xe44b46 : 0xffce75);
+        furniture.add(outline);
+      }
+    }
+
+    currentBounds = bounds;
+    if (boundsChanged) placeCamera('isometric', false);
+    render();
+  }
+
+  controls.addEventListener('change', render);
+  controls.addEventListener('start', cameraStart);
+  resize();
+
+  return {
+    update,
+    resize,
+    setView(view: RoomView) { placeCamera(view, true); },
+    dispose() {
+      cancelTransition();
+      controls.removeEventListener('start', cameraStart);
+      controls.removeEventListener('change', render);
+      controls.dispose();
+      clear(floor);
+      clear(furniture);
+      renderer.dispose();
+      renderer.domElement.remove();
+    },
+  };
+}

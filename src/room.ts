@@ -1,5 +1,6 @@
 import './style.css';
 import './room.css';
+import type { createRoomPreview } from './room-3d';
 import { footprint, initialRoom, makeItem, parseRoom, roomIssues, type Room, type RoomKind } from './room-model';
 
 document.title = 'Room Planner | Scene Bench';
@@ -16,11 +17,22 @@ root.innerHTML = `
   <section class="room-layout" aria-label="Room planning workspace">
     <section class="room-surface" aria-labelledby="plan-heading">
       <header class="room-bar">
-        <h2 id="plan-heading">Floor plan</h2>
-        <button type="button" id="place" aria-pressed="false">Place selected</button>
+        <h2 id="plan-heading">Room view</h2>
+        <div class="room-modes" role="group" aria-label="Viewing mode">
+          <button type="button" id="show-plan" aria-pressed="true">Floor plan</button>
+          <button type="button" id="show-perspective" aria-pressed="false">3D perspective</button>
+          <button type="button" id="place" aria-pressed="false">Place selected</button>
+        </div>
       </header>
       <div id="room-plan" class="room-plan"></div>
-      <p class="room-caption">Click a piece to select it, or use the furniture list. Place selected snaps to 5 cm.</p>
+      <div id="room-perspective" class="room-perspective" hidden></div>
+      <div id="camera-views" class="camera-views" role="group" aria-label="3D camera views" hidden>
+        <button type="button" data-camera="isometric">Isometric</button>
+        <button type="button" data-camera="top">Overhead</button>
+        <button type="button" data-camera="front">Front</button>
+        <button type="button" data-camera="focus">Focus selected</button>
+      </div>
+      <p class="room-caption" id="view-caption">Click a piece to select it, or use the furniture list. Place selected snaps to 5 cm.</p>
       <div class="fit-panel">
         <p id="fit-status" role="status"></p>
         <ul id="fit-details"></ul>
@@ -80,6 +92,16 @@ const fitStatus = element<HTMLParagraphElement>('fit-status');
 const furnitureList = element<HTMLUListElement>('furniture-list');
 const itemForm = element<HTMLFormElement>('item-detail');
 const storage = element<HTMLParagraphElement>('room-storage');
+const planButton = element<HTMLButtonElement>('show-plan');
+const perspectiveButton = element<HTMLButtonElement>('show-perspective');
+const perspectiveHost = element<HTMLDivElement>('room-perspective');
+const cameraViews = element<HTMLDivElement>('camera-views');
+const caption = element<HTMLParagraphElement>('view-caption');
+const defaultCaption = caption.textContent;
+type Preview = ReturnType<typeof createRoomPreview>;
+let preview: Preview | null = null;
+let showing3d = false;
+let viewRequest = 0;
 const input = (id: string) => element<HTMLInputElement>(id);
 const KEY = 'scene-bench-room-v1';
 function readRoom(): Room {
@@ -183,7 +205,10 @@ function refresh() {
   placeButton.disabled=!item;
   placeButton.setAttribute('aria-pressed',String(placing));
   placeButton.textContent=placing?'Click floor to place':'Place selected';
-  draw(bad);
+  if(showing3d && preview) {
+    preview.update(room,selected,bad);
+    for(const button of cameraViews.querySelectorAll<HTMLButtonElement>('[data-camera="focus"]')) button.disabled=!item;
+  } else draw(bad);
 }
 
 function select(id:string, focus=false) {
@@ -235,4 +260,43 @@ element<HTMLButtonElement>('remove-piece').addEventListener('click',()=>{
   else{ selected=null; placing=false; refresh(); }
 });
 placeButton.addEventListener('click',()=>{placing=!placing;refresh();});
+function setMode(is3d:boolean) {
+  showing3d=is3d; placing=false;
+  drawing.hidden=is3d;
+  perspectiveHost.hidden=!is3d;
+  cameraViews.hidden=!is3d;
+  placeButton.hidden=is3d;
+  planButton.setAttribute('aria-pressed',String(!is3d));
+  perspectiveButton.setAttribute('aria-pressed',String(is3d));
+  caption.textContent=is3d?'Drag to orbit, scroll to zoom, or choose a camera view. Select pieces in the furniture list.':defaultCaption;
+  if(is3d)preview?.resize();
+  refresh();
+}
+planButton.addEventListener('click',()=>{viewRequest++; setMode(false);});
+perspectiveButton.addEventListener('click',async()=>{
+  const request=++viewRequest;
+  try {
+    if(!preview) {
+      const module = await import('./room-3d');
+      if(request!==viewRequest)return;
+      preview=module.createRoomPreview(perspectiveHost);
+      new ResizeObserver(()=>preview?.resize()).observe(perspectiveHost);
+      const syncPreset=()=> {
+        for(const b of cameraViews.querySelectorAll<HTMLButtonElement>('[data-camera]'))
+          b.setAttribute('aria-pressed', String(b.dataset.camera===perspectiveHost.dataset.cameraView));
+      };
+      new MutationObserver(syncPreset).observe(perspectiveHost,{attributes:true,attributeFilter:['data-camera-view']});
+    }
+    setMode(true);
+  } catch {
+    if(request===viewRequest) {
+      setMode(false);
+      caption.textContent='3D needs WebGL. The floor plan and fit checks still work.';
+    }
+  }
+});
+cameraViews.addEventListener('click',event=>{
+  const view=event.target instanceof Element ? event.target.closest('button')?.getAttribute('data-camera') : null;
+  if(view==='isometric'||view==='top'||view==='front'||view==='focus')preview?.setView(view);
+});
 refresh();

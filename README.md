@@ -27,7 +27,7 @@ The tests use the production build and check rendered camera changes, reset, vie
 
 ## Real-world mode: Room planner
 
-Use **Room planner** from the modeller to lay out a small room before moving furniture. Measure in centimetres, change furniture sizes and positions, and check which footprints overlap or extend outside the room. A sample bedroom and study corner is included. [Read the room planner guide](docs/07-room-planner.md).
+Use **Room planner** from the modeller to lay out a small room before moving furniture. Measure in centimetres, change furniture sizes and positions, and check which footprints overlap or extend outside the room. A sample bedroom and study corner is included. Switch from the measured plan to an animated 3D view with procedural furniture. [Read the room planner guide](docs/07-room-planner.md).
 
 ## Milestones
 

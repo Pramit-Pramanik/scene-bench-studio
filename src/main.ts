@@ -1,5 +1,5 @@
 import './style.css';
-import { BoxHelper, Color, PerspectiveCamera, Raycaster, WebGLRenderer, type Mesh } from 'three';
+import { Box3, BoxHelper, Color, PerspectiveCamera, Raycaster, WebGLRenderer, type Mesh } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createScene, primitives } from './scene';
 import { bindPicking, pickMesh } from './picking';
@@ -131,9 +131,16 @@ function start() {
     if (!selected || viewport.dataset.state !== 'ready' || !form.reportValidity()) return;
     selected.position.set(xInput.valueAsNumber, yInput.valueAsNumber, zInput.valueAsNumber);
     selected.scale.setScalar(scaleInput.valueAsNumber);
+    const ground = (event as SubmitEvent).submitter?.id === 'ground';
+    if (ground) {
+      // Meshes are direct scene children in this milestone: local Y is world Y.
+      const minY = new Box3().setFromObject(selected).min.y;
+      selected.position.y = Math.round((selected.position.y - minY) * 1e6) / 1e6;
+      yInput.value = String(selected.position.y);
+    }
     outline?.update();
     render();
-    selectionStatus.textContent = selected.name + ' updated.';
+    selectionStatus.textContent = ground ? selected.name + ' placed on the grid.' : selected.name + ' updated.';
   });
   controls.addEventListener('change', render);
   reset.addEventListener('click', () => {

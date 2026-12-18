@@ -94,3 +94,19 @@ test('an overlap picks the front shape rather than scene-list order', async ({ p
   await page.mouse.click(target.x, target.y);
   await expect(page.getByRole('button', { name: 'Sphere', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('grounding uses the resized bounds and preserves horizontal position', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#viewport')).toHaveAttribute('data-state', 'ready');
+  await page.getByRole('button', { name: 'Sphere', exact: true }).click();
+  await page.getByRole('spinbutton', { name: 'X', exact: true }).fill('2');
+  await page.getByRole('spinbutton', { name: 'Y', exact: true }).fill('-1');
+  await page.getByRole('spinbutton', { name: 'Z', exact: true }).fill('0.5');
+  await page.getByRole('spinbutton', { name: 'Uniform scale' }).fill('1.5');
+  await page.getByRole('button', { name: 'Apply & ground' }).click();
+  await expect(page.locator('#selection-message')).toHaveText('Sphere placed on the grid.');
+  await expect(page.getByRole('spinbutton', { name: 'X', exact: true })).toHaveValue('2');
+  await expect(page.getByRole('spinbutton', { name: 'Y', exact: true })).toHaveValue('1.08');
+  await expect(page.getByRole('spinbutton', { name: 'Z', exact: true })).toHaveValue('0.5');
+  await expect(page.getByRole('spinbutton', { name: 'Uniform scale' })).toHaveValue('1.5');
+});

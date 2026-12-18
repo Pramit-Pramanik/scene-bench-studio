@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open the localhost address Vite prints. Drag across the view to orbit; scroll or pinch to zoom; **Reset camera** returns to the starting view. The cube and sphere are fixed for this milestone. Read [01 · How the viewer works](docs/01-viewer.md) alongside the code.
+Open the localhost address Vite prints. Drag across the view to orbit; scroll or pinch to zoom; **Reset camera** returns to the starting view. Click or tap a shape, or select it from the Scene list, to edit position and uniform scale. Read [01 · How the viewer works](docs/01-viewer.md) then [02 · Picking and editing](docs/02-editing.md).
 
 To verify a change:
 
@@ -21,7 +21,7 @@ npx playwright install chromium
 npm test
 ```
 
-The tests use the production build and check rendered camera changes, reset, viewport resize, and the no-WebGL state. Some Linux environments also need Chromium system dependencies; see [Playwright’s browser installation guide](https://playwright.dev/docs/browsers). An existing Chromium can be selected with `CHROMIUM_PATH`.
+The tests use the production build and check rendered camera changes, reset, viewport resize, the no-WebGL state, picking, and transform editing. Some Linux environments also need Chromium system dependencies; see [Playwright’s browser installation guide](https://playwright.dev/docs/browsers). An existing Chromium can be selected with `CHROMIUM_PATH`.
 
 ![Scene Bench viewer with the cube and sphere on a perspective grid](docs/viewer.png)
 
@@ -35,7 +35,7 @@ The tests use the production build and check rendered camera changes, reset, vie
 | 3. Groups | Parent/child transforms and a scene tree | A parent moves its children without changing their local transforms. |
 | 4. Save and restore | An original extension: versioned JSON scene documents | Export a scene, import it into a clean tab, and recover names, positions, and hierarchy. Reject invalid files. |
 
-**Current milestone: 1, Viewer.** Picking, editing, grouping, and save/load are planned, not available yet. No mesh sculpting, CAD constraints, or public deployment in the initial scope.
+**Current milestone: 2, Picking and editing.** Grouping and save/load are planned, not available yet. No mesh sculpting, CAD constraints, or public deployment in the initial scope.
 
 ## Source of inspiration
 
